@@ -1,0 +1,124 @@
+
+/* ==========================================================
+   DETALLE DE COTIZACIONES FEPADE
+
+   Los estilos generales se comparten con cotizaciones.css.
+   Este archivo contiene solamente las diferencias del modulo.
+   ========================================================== */
+
+/* Resumen compacto */
+
+#cot-detalle-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 15px;
+    padding: 10px 0 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.cot-detalle-indicador {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.cot-detalle-indicador span {
+    color: #64748b;
+    font-size: 12px;
+}
+
+#cot-detalle-total {
+    color: #008c49;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.cot-detalle-filtrados {
+    padding-left: 15px;
+    border-left: 1px solid #e5e7eb;
+    font-size: 12px;
+    color: #64748b;
+}
+
+#cot-detalle-total-filtrado {
+    color: #334155;
+    font-size: 14px;
+    margin-left: 4px;
+}
+
+/* Filtros existentes */
+
+#listadoregistros #bsc_fecha {
+    min-height: 32px;
+    border: 1px solid #dce1e5;
+    border-radius: 4px;
+    box-shadow: none;
+}
+
+#listadoregistros #bsc_fecha:focus {
+    border-color: #009f53;
+}
+
+#listadoregistros .bootstrap-select > .dropdown-toggle {
+    min-height: 32px;
+    border: 1px solid #dce1e5;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: none;
+}
+
+#listadoregistros .bootstrap-select > .dropdown-toggle:focus {
+    border-color: #009f53;
+}
+
+/* Botones de busqueda y limpieza */
+
+#listadoregistros #btnBuscar,
+#listadoregistros #btnLimpiarFiltros {
+    border-radius: 4px;
+    min-height: 32px;
+    box-shadow: none;
+}
+
+/* Alineacion de las columnas */
+
+#listadoregistros #tbllistado {
+    width: 100% !important;
+}
+
+#listadoregistros #tbllistado tbody td {
+    vertical-align: middle;
+}
+
+#listadoregistros #tbllistado tbody td:nth-child(1),
+#listadoregistros #tbllistado tbody td:nth-child(3),
+#listadoregistros #tbllistado tbody td:nth-child(4),
+#listadoregistros #tbllistado tbody td:nth-child(5),
+#listadoregistros #tbllistado tbody td:nth-child(6),
+#listadoregistros #tbllistado tbody td:nth-child(7) {
+    white-space: nowrap;
+}
+
+/* Mantener los botones originales de acciones */
+
+#listadoregistros #tbllistado tbody td:last-child {
+    white-space: nowrap;
+}
+
+/* No se modifican los estilos del catalogo de insumos. */
+
+@media (max-width: 767px) {
+
+    #cot-detalle-resumen {
+        gap: 8px;
+    }
+
+    .cot-detalle-filtrados {
+        padding-left: 0;
+        border-left: none;
+        width: 100%;
+    }
+}

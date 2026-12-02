@@ -34,17 +34,53 @@ if(isset($_SESSION["091DES32"])&&$_SESSION["091DES32"]==1){
 }
 
 switch ($_GET["op"]) {
+    case 'configurador':
+        header('Content-Type: application/json; charset=utf-8');
+        if (!isset($_SESSION['032ROL']) || $_SESSION['032ROL'] != 1) {
+            http_response_code(403);
+            echo json_encode(array('error' => 'Acceso denegado'));
+            break;
+        }
+        $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
+        $modulos = array();
+        $resMod = $rol->modulosLista();
+        while ($m = $resMod->fetch_object()) {
+            $modulos[] = array('id' => (int)$m->IDMODULO,
+                'nombre' => $m->NOMBREMOD,
+                'padre' => isset($m->MODPADRE) ? (int)$m->MODPADRE : 0,
+                'tipo' => (int)$m->PADREOHIJO);
+        }
+        $acciones = array();
+        $resAcc = $rol->accionesLista();
+        while ($a = $resAcc->fetch_object()) {
+            $acciones[] = array('id' => (int)$a->IDACCION,
+                'modulo' => (int)$a->IDMODULO,
+                'nombre' => $a->NOMBREACC,
+                'descripcion' => $a->DESCRIPCIONACC,
+                'codigo' => $a->ACCIONCODE);
+        }
+        $acceso = array();
+        $resPerm = $rol->listarmarcados($id);
+        while ($r = $resPerm->fetch_object()) $acceso[] = (int)$r->IDMODULO;
+        $accesoAcciones = array();
+        $resAccPerm = $rol->listaraccionesmarcados($id);
+        while ($r = $resAccPerm->fetch_object()) $accesoAcciones[] = (int)$r->IDACCION;
+        echo json_encode(array('modulos' => $modulos, 'acciones' => $acciones,
+            'acceso' => $acceso, 'accesoacciones' => $accesoAcciones));
+    break;
+
+
     case 'guardaryeditar':  
         if (empty($idrol)) {
             //valida que el rol sea único
             $rs=$rol->rolunico($nombrerol);
             $reg = $rs->fetch_object();
             if($reg->cantidad ==0){
-                $rspta=$rol->insertar($nombrerol,$regusu,$permiso,$ipusu,$_POST['acceso'],$_POST['accesoacciones'],$arearesponsable);
+                $rspta=$rol->insertar($nombrerol,$regusu,$permiso,$ipusu,(isset($_POST['acceso']) ? $_POST['acceso'] : array()),(isset($_POST['accesoacciones']) ? $_POST['accesoacciones'] : array()),$arearesponsable);
                 echo $rspta? "Rol Registrado":"No se pudieron registrar todos los datos del Rol";
             }else{echo 'El Rol ya existe';}    
         }else {
-            $rspta=$rol->editar($idrol,$nombrerol,$regusu,$permiso,$ipusu,$_POST['acceso'],$_POST['accesoacciones'],$arearesponsable);
+            $rspta=$rol->editar($idrol,$nombrerol,$regusu,$permiso,$ipusu,(isset($_POST['acceso']) ? $_POST['acceso'] : array()),(isset($_POST['accesoacciones']) ? $_POST['accesoacciones'] : array()),$arearesponsable);
             echo $rspta? "Rol Actualizado":"Rol no se pudo actualizar";
         }
     break;

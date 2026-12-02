@@ -6,6 +6,10 @@ ob_start();
 
 session_start();
 
+if (empty($_SESSION['csrf_eliminacion'])) {
+    $_SESSION['csrf_eliminacion'] = bin2hex(random_bytes(32));
+}
+
 /*if (!isset($_SESSION['idusuariosusu'])) {
     $_SESSION['redirect_after_login'] = $_SERVER['REQUEST_URI'];
     header("Location: ../index.php");
@@ -67,6 +71,19 @@ if(isset($_SESSION['044COT']) && $_SESSION['044COT']==1){
 						<h1 class="box-title">Cotizaciones</h1>
 
 						<div class="box-tools pull-right">
+                                                <?php if (in_array(
+                                                    (int)($_SESSION['idrol'] ?? 0),
+                                                    [1, 3],
+                                                    true
+                                                )) { ?>
+                                                <button type="button"
+                                                        class="btn btn-danger"
+                                                        onclick="mostrarSolicitudesEliminacion()">
+                                                    <i class="fa fa-list-alt"></i>
+                                                    Solicitudes de eliminación
+                                                </button>
+                                                <?php } ?>
+
 
 							<?php
 
@@ -86,7 +103,36 @@ if(isset($_SESSION['044COT']) && $_SESSION['044COT']==1){
 
 					<div class="panel-body table-reponsive"  id="listadoregistros">
 
-						<table id="tbllistado" class="table table-striped table-bordered table-condensed table-hover">
+						
+                        <!-- Resumen y filtros de cotizaciones -->
+                        <div id="cot-resumen" class="cot-resumen">
+
+                            <div class="cot-resumen-titulo">
+
+                                <span>Cotizaciones disponibles</span>
+
+                                <strong id="cot-total-disponibles">
+                                    ...
+                                </strong>
+
+                            </div>
+
+                            <div id="cot-filtros-estados"
+                                 class="cot-filtros-estados"
+                                 role="group"
+                                 aria-label="Filtrar cotizaciones por estado">
+
+                                <span class="cot-cargando-estados">
+                                    <i class="fa fa-spinner fa-spin"></i>
+                                    Cargando estados...
+                                </span>
+
+                            </div>
+
+                        </div>
+
+
+                        <table id="tbllistado" class="table table-striped table-bordered table-condensed table-hover">
 
 						<thead>
 
@@ -134,7 +180,7 @@ if(isset($_SESSION['044COT']) && $_SESSION['044COT']==1){
 
 							<th>Tipo Evento</th>
 
-							<th>Tipo Alquilero</th>
+							<th>Tipo Alquiler</th>
 
 							<th>Usuario</th>
 
@@ -348,6 +394,10 @@ if(isset($_SESSION['044COT']) && $_SESSION['044COT']==1){
 
 <script>
     const IDROL_USUARIO = <?= (int)$_SESSION['idrol']; ?>;
+    const CSRF_ELIMINACION = <?= json_encode(
+        $_SESSION['csrf_eliminacion'],
+        JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
+    ); ?>;
 
 	//Función para leer el párametro antes de iniciar DataTable
 	function getParametro(nombre) {
@@ -370,7 +420,13 @@ require 'footer.php';
 
 ?>
 
-<script type="text/javascript" src="scripts/cotizacion.js?v=20260727-1"></script>
+
+<link rel="stylesheet"
+      href="css/cotizaciones.css?v=20261201.6">
+
+<script type="text/javascript"
+        src="scripts/cotizacion.js?v=20261201.6"></script>
+
 
 <?php
 

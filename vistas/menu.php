@@ -6,32 +6,43 @@ ob_start();
 
 session_start();
 
-require_once "../config/Conexion.php";
-
-$sql = "
-    SELECT 
-        e.IDESTADOCOT,
-        e.NOMBREESTADOCOT,
-        COUNT(c.IDCOTIZACION) AS total
-    FROM cot_estados e
-    LEFT JOIN cot_cotizaciones c 
-        ON c.ESTADOCOT = e.IDESTADOCOT
-    WHERE e.ESTADOESTCOT = 1
-    GROUP BY e.IDESTADOCOT, e.NOMBREESTADOCOT
-    ORDER BY e.IDESTADOCOT;
-";
-
-$result = $conexion->query($sql);
-
-$estados = [];
-
-while ($row = $result->fetch_assoc()) {
-    $estados[] = $row;
+// Bloquear el acceso a usuarios sin sesión autenticada.
+if (empty($_SESSION['login'])) {
+    header('Location: ../index.php');
+    exit;
 }
 
+require_once "../config/Conexion.php";
+
+// Los indicadores solamente se consultan si el usuario tiene permiso de dashboards.
+$puedeVerDashboard = isset($_SESSION['041DAS']) && (int)$_SESSION['041DAS'] === 1;
+$estados = [];
 $totalCotizaciones = 0;
-foreach ($estados as $e) {
-    $totalCotizaciones += (int)$e['total'];
+
+if ($puedeVerDashboard) {
+    $sql = "
+        SELECT
+            e.IDESTADOCOT,
+            e.NOMBREESTADOCOT,
+            COUNT(c.IDCOTIZACION) AS total
+        FROM cot_estados e
+        LEFT JOIN cot_cotizaciones c
+            ON c.ESTADOCOT = e.IDESTADOCOT
+            AND c.deleted_at IS NULL
+        WHERE e.ESTADOESTCOT = 1
+        GROUP BY e.IDESTADOCOT, e.NOMBREESTADOCOT
+        ORDER BY e.IDESTADOCOT
+    ";
+
+    $result = $conexion->query($sql);
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $estados[] = $row;
+            $totalCotizaciones += (int)$row['total'];
+        }
+    } else {
+        error_log('Error al consultar dashboard de cotizaciones: ' . $conexion->error);
+    }
 }
 
 ?>
@@ -1171,6 +1182,7 @@ foreach ($estados as $e) {
 
         <br>
 
+        <?php if ($puedeVerDashboard): ?>
         <!-- Estados Section -->
 
         <section class="welcome-section">
@@ -1226,6 +1238,7 @@ foreach ($estados as $e) {
             </div>
 
         </section>
+        <?php endif; ?>
 
     </main>
 

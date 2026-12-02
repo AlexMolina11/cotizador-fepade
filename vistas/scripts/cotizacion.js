@@ -184,173 +184,1375 @@ function cancelarform() {
 
 
 
-//Función listar
+// Exportar siempre todos los registros que cumplen los filtros actuales,
+// no solamente los diez registros visibles en la página.
+function parametrosExportacion(dt) {
+    const orden = dt.order()[0] || [0, 'desc'];
+    return {
+        buscar: dt.search(),
+        columna: orden[0],
+        direccion: orden[1]
+    };
+}
+
+function descargarExportacionCSV(dt) {
+    const params = $.param(parametrosExportacion(dt));
+    window.location.href = '../ajax/cotizacion.php?op=exportar_listado&formato=csv&' + params;
+}
+
+function obtenerExportacionCompleta(dt, callback) {
+    $.ajax({
+        url: '../ajax/cotizacion.php?op=exportar_listado',
+        type: 'GET',
+        dataType: 'json',
+        data: parametrosExportacion(dt)
+    }).done(function (respuesta) {
+        if (!respuesta || !Array.isArray(respuesta.filas)) {
+            bootbox.alert('No fue posible preparar la exportación.');
+            return;
+        }
+        callback(respuesta.encabezados, respuesta.filas);
+    }).fail(function () {
+        bootbox.alert('Error al obtener todas las cotizaciones filtradas.');
+    });
+}
+
+function copiarListadoCompleto(dt) {
+    obtenerExportacionCompleta(dt, function (encabezados, filas) {
+        const texto = [encabezados].concat(filas).map(function (fila) {
+            return fila.map(function (valor) { return String(valor == null ? '' : valor); }).join('\t');
+        }).join('\n');
+        const area = document.createElement('textarea');
+        area.value = texto;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        const copiado = document.execCommand('copy');
+        document.body.removeChild(area);
+        bootbox.alert(copiado ? 'Se copiaron ' + filas.length + ' cotizaciones.' : 'No fue posible copiar los registros.');
+    });
+}
+
+function imprimirListadoCompleto(dt) {
+    // La ventana se abre en el clic para evitar bloqueadores de ventanas emergentes.
+    const ventana = window.open('', '_blank');
+    if (!ventana) {
+        bootbox.alert('Permití las ventanas emergentes para imprimir o guardar en PDF.');
+        return;
+    }
+    ventana.document.write('<p>Preparando cotizaciones...</p>');
+    obtenerExportacionCompleta(dt, function (encabezados, filas) {
+        const escapar = function (v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+            });
+        };
+        const th = encabezados.map(function (h) { return '<th>' + escapar(h) + '</th>'; }).join('');
+        const trs = filas.map(function (fila) {
+            return '<tr>' + fila.map(function (v) { return '<td>' + escapar(v) + '</td>'; }).join('') + '</tr>';
+        }).join('');
+        const html = '<!doctype html><html><head><meta charset="utf-8"><title>Cotizaciones FEPADE</title>' +
+            '<style>body{font-family:Arial,sans-serif;font-size:10px}table{border-collapse:collapse;width:100%}' +
+            'th,td{border:1px solid #bbb;padding:4px;overflow-wrap:anywhere}th{background:#eee}' +
+            '@page{size:landscape;margin:10mm}thead{display:table-header-group}</style></head><body>' +
+            '<h2>Cotizaciones FEPADE</h2><p>Registros: ' + filas.length + '</p>' +
+            '<table><thead><tr>' + th + '</tr></thead><tbody>' + trs + '</tbody></table></body></html>';
+        ventana.document.open();
+        ventana.document.write(html);
+        ventana.document.close();
+        ventana.focus();
+        ventana.setTimeout(function () { ventana.print(); }, 500);
+    });
+}
+
+// Paginación, ordenamiento y búsqueda reales en el servidor.
+
+
+// EXPORTACIONES COMPLETAS DE COTIZACIONES
+
+// =============================================
+
+var exportandoCotizaciones = false;
+
+function botonesExportacionCotizaciones() {
+
+    var opciones = {
+        columns: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    };
+
+    return [
+
+        {
+            extend: "copyHtml5",
+            text: "Copiar",
+            title: "Cotizaciones FEPADE",
+            footer: false,
+            exportOptions: opciones,
+            action: function (e, dt, button, config) {
+
+                exportarCotizacionesCompletas(
+                    "copyHtml5", e, dt, button, config, this
+                );
+            }
+        },
+
+        {
+            extend: "excelHtml5",
+            text: "Excel",
+            title: "Cotizaciones FEPADE",
+            filename: "Cotizaciones_FEPADE",
+            footer: false,
+            exportOptions: opciones,
+            action: function (e, dt, button, config) {
+
+                exportarCotizacionesCompletas(
+                    "excelHtml5", e, dt, button, config, this
+                );
+            }
+        },
+
+        
+        {
+            text: "CSV",
+            className: "buttons-csv",
+            action: function (e, dt, button, config) {
+
+                exportarCotizacionesCompletas(
+                    "csv", e, dt, button, config, this
+                );
+            }
+        },
+
+        {
+            extend: "pdfHtml5",
+            text: "PDF",
+            title: "Cotizaciones FEPADE",
+            filename: "Cotizaciones_FEPADE",
+            orientation: "landscape",
+            pageSize: "A4",
+            footer: false,
+            exportOptions: opciones,
+            action: function (e, dt, button, config) {
+
+                exportarCotizacionesCompletas(
+                    "pdfHtml5", e, dt, button, config, this
+                );
+            }
+        },
+
+        {
+            extend: "print",
+            text: "Imprimir",
+            title: "Cotizaciones FEPADE",
+            footer: false,
+            exportOptions: opciones,
+            action: function (e, dt, button, config) {
+
+                exportarCotizacionesCompletas(
+                    "print", e, dt, button, config, this
+                );
+            }
+        }
+    ];
+}
+
+
+// Convertir los valores HTML del listado
+// en texto para las exportaciones.
+
+function textoExportacionCotizacion(valor) {
+
+    if (valor === null || valor === undefined) {
+        return "";
+    }
+
+    var documento = new DOMParser().parseFromString(
+        String(valor),
+        "text/html"
+    );
+
+    return (documento.body.textContent || "").trim();
+}
+
+
+// Generar los encabezados y filas.
+// La columna Opciones queda excluida.
+
+
+function prepararDatosExportacionCotizaciones(
+    dt, registros, encabezados
+) {
+
+    if (!Array.isArray(encabezados) ||
+        encabezados.length !== 11) {
+
+        throw new Error(
+            "Los encabezados de exportacion no son validos."
+        );
+    }
+
+    var filas = registros.map(function (registro) {
+
+        if (!Array.isArray(registro) ||
+            registro.length !== encabezados.length) {
+
+            throw new Error(
+                "Se recibio un registro incompleto."
+            );
+        }
+
+        return registro.map(function (valor) {
+
+            return valor === null || valor === undefined
+                ? ""
+                : String(valor);
+        });
+    });
+
+    return {
+        header: encabezados.map(String),
+        body: filas,
+        footer: null
+    };
+}
+
+
+// Mostrar indicador de exportacion.
+
+function mostrarEstadoExportacionCotizaciones(mostrar) {
+
+    var aviso = $("#aviso-exportacion-cotizaciones");
+
+    if (mostrar) {
+
+        if (!aviso.length) {
+
+            aviso = $("<div>", {
+                id: "aviso-exportacion-cotizaciones",
+                class: "alert alert-info",
+                role: "status"
+            });
+
+            aviso.css({
+                marginTop: "10px",
+                marginBottom: "10px"
+            });
+
+            $("#tbllistado_wrapper").prepend(aviso);
+        }
+
+        aviso.empty().append(
+            $("<i>", {
+                class: "fa fa-spinner fa-spin"
+            })
+        ).append(
+            document.createTextNode(
+                " Preparando exportacion completa. Espere un momento..."
+            )
+        );
+
+    } else {
+
+        aviso.remove();
+    }
+}
+
+
+// Impresion independiente.
+// La ventana se abre desde el clic original
+// para evitar bloqueadores de ventanas emergentes.
+
+function imprimirCotizacionesCompletas(ventana, datos) {
+
+    if (!ventana || ventana.closed) {
+        throw new Error("La ventana de impresion no esta disponible.");
+    }
+
+    var doc = ventana.document;
+
+    doc.open();
+
+    doc.write(
+        '<!DOCTYPE html>' +
+        '<html lang="es">' +
+        '<head>' +
+        '<meta charset="UTF-8">' +
+        '<title>Cotizaciones FEPADE</title>' +
+        '<style>' +
+        'body{font-family:Arial,sans-serif;padding:20px;color:#222}' +
+        'h1{font-size:22px;margin-bottom:8px}' +
+        'p{font-size:12px;margin-bottom:18px}' +
+        'table{width:100%;border-collapse:collapse;font-size:11px}' +
+        'th,td{border:1px solid #ccc;padding:7px;text-align:left}' +
+        'th{background:#eaeaea}' +
+        'thead{display:table-header-group}' +
+        'tr{page-break-inside:avoid}' +
+        '@page{size:A4 landscape;margin:12mm}' +
+        '@media print{body{padding:0}}' +
+        '</style>' +
+        '</head><body></body></html>'
+    );
+
+    doc.close();
+
+    var titulo = doc.createElement("h1");
+
+    titulo.textContent = "Cotizaciones FEPADE";
+
+    doc.body.appendChild(titulo);
+
+    var resumen = doc.createElement("p");
+
+    resumen.textContent =
+        "Total de registros: " + datos.body.length;
+
+    doc.body.appendChild(resumen);
+
+    var tablaImpresion = doc.createElement("table");
+    var thead = doc.createElement("thead");
+    var tr = doc.createElement("tr");
+
+    datos.header.forEach(function (valor) {
+
+        var th = doc.createElement("th");
+
+        th.textContent = valor;
+
+        tr.appendChild(th);
+    });
+
+    thead.appendChild(tr);
+    tablaImpresion.appendChild(thead);
+
+    var tbody = doc.createElement("tbody");
+
+    datos.body.forEach(function (fila) {
+
+        var registro = doc.createElement("tr");
+
+        fila.forEach(function (valor) {
+
+            var td = doc.createElement("td");
+
+            td.textContent = valor;
+
+            registro.appendChild(td);
+        });
+
+        tbody.appendChild(registro);
+    });
+
+    tablaImpresion.appendChild(tbody);
+
+    doc.body.appendChild(tablaImpresion);
+
+    ventana.focus();
+
+    ventana.setTimeout(function () {
+
+        if (!ventana.closed) {
+            ventana.print();
+        }
+
+    }, 300);
+}
+
+
+// Copiar todos los resultados.
+// Si el navegador no permite acceso automatico
+// al portapapeles, ofrecer copia manual.
+
+function copiarCotizacionesCompletas(datos) {
+
+    function limpiarCelda(valor) {
+
+        return String(valor).replace(/[\t\r\n]+/g, " ");
+    }
+
+    var texto = [datos.header].concat(datos.body)
+        .map(function (fila) {
+
+            return fila.map(limpiarCelda).join("\t");
+
+        }).join("\n");
+
+    function copiaManual() {
+
+        var contenido = $("<div>");
+
+        contenido.append(
+            $("<p>").text(
+                "Presione Ctrl+C para copiar los " +
+                datos.body.length + " registros."
+            )
+        );
+
+        var campo = $("<textarea>", {
+            readonly: true,
+            class: "form-control",
+            rows: 10
+        }).val(texto);
+
+        contenido.append(campo);
+
+        var dialogo = bootbox.dialog({
+            title: "Copiar cotizaciones",
+            message: contenido,
+            buttons: {
+                cerrar: {
+                    label: "Cerrar",
+                    className: "btn-default"
+                }
+            }
+        });
+
+        dialogo.on("shown.bs.modal", function () {
+
+            campo.focus();
+            campo[0].select();
+        });
+    }
+
+    if (navigator.clipboard &&
+        navigator.clipboard.writeText) {
+
+        navigator.clipboard.writeText(texto).then(
+            function () {
+
+                bootbox.alert(
+                    "Se copiaron correctamente " +
+                    datos.body.length + " registros."
+                );
+            },
+            copiaManual
+        );
+
+    } else {
+
+        copiaManual();
+    }
+}
+
+
+// Consultar todos los registros utilizando
+// los mismos parametros del listado visible.
+
+
+function generarCSVCotizaciones(datos) {
+
+    function escapar(valor) {
+
+        valor = String(valor);
+
+        if (/^[\x00-\x20]*[=+@\-]/.test(valor)) {
+            valor = "'" + valor;
+        }
+
+        return '"' + valor.replace(/"/g, '""') + '"';
+    }
+
+    var contenido = [datos.header].concat(datos.body)
+        .map(function (fila) {
+
+            return fila.map(escapar).join(";");
+
+        }).join("\r\n");
+
+    var archivo = new Blob(
+        ["\uFEFF", contenido],
+        {type: "text/csv;charset=utf-8;"}
+    );
+
+    var url = URL.createObjectURL(archivo);
+    var enlace = document.createElement("a");
+
+    enlace.href = url;
+    enlace.download = "cotizaciones_fepade.csv";
+
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+
+    setTimeout(function () {
+
+        URL.revokeObjectURL(url);
+
+    }, 1000);
+}
+
+
+
+// ============================================================
+// REPORTE PDF INSTITUCIONAL
+// ============================================================
+
+function generarPDFCotizaciones(datos, parametros) {
+
+    if (typeof pdfMake === "undefined") {
+
+        throw new Error(
+            "La libreria de generacion PDF no esta disponible."
+        );
+    }
+
+    var fecha = new Date();
+
+    var fechaGeneracion = fecha.toLocaleDateString("es-SV") +
+        " " + fecha.toLocaleTimeString("es-SV", {
+            hour: "2-digit",
+            minute: "2-digit"
+        });
+
+    var estado = $("#cot-filtros-estados .cot-filtro")
+        .filter(function () {
+
+            return String($(this).attr("data-estado")) ===
+                String(parametros.estado_filtro || "");
+
+        })
+        .find(".cot-filtro-nombre")
+        .text() || "Todas";
+
+    var busqueda = parametros.search
+        ? String(parametros.search.value || "")
+        : "";
+
+    var encabezados = [
+        "N°",
+        "Referencia",
+        "Empresa",
+        "Contacto",
+        "Teléfono",
+        "Correo",
+        "Tipo evento",
+        "Tipo alquiler",
+        "Usuario",
+        "Fecha registro",
+        "Estado"
+    ];
+
+    var cuerpo = [];
+
+    cuerpo.push(
+        encabezados.map(function (nombre) {
+
+            return {
+                text: nombre,
+                style: "encabezadoTabla"
+            };
+        })
+    );
+
+    datos.body.forEach(function (fila) {
+
+        cuerpo.push(
+            fila.map(function (valor, indice) {
+
+                var celda = {
+                    text: String(valor == null ? "" : valor),
+                    style: "celdaTabla"
+                };
+
+                if (indice === 0 || indice === 9) {
+
+                    celda.alignment = "center";
+                }
+
+                if (indice === 1) {
+
+                    celda.bold = true;
+                }
+
+                return celda;
+            })
+        );
+    });
+
+    var documento = {
+
+        pageSize: "A3",
+
+        pageOrientation: "landscape",
+
+        pageMargins: [28, 58, 28, 42],
+
+        info: {
+            title: "Reporte de cotizaciones FEPADE",
+            author: "FEPADE",
+            subject: "Listado de cotizaciones"
+        },
+
+        defaultStyle: {
+            fontSize: 8,
+            color: "#263238"
+        },
+
+        header: function () {
+
+            return {
+                margin: [28, 17, 28, 0],
+
+                stack: [
+
+                    {
+                        columns: [
+
+                            {
+                                text: "FEPADE",
+                                fontSize: 21,
+                                bold: true,
+                                color: "#009f53"
+                            },
+
+                            {
+                                text: "SISTEMA DE COTIZACIONES",
+                                fontSize: 9,
+                                color: "#64748b",
+                                alignment: "right",
+                                margin: [0, 7, 0, 0]
+                            }
+                        ]
+                    },
+
+                    {
+                        canvas: [
+                            {
+                                type: "line",
+                                x1: 0,
+                                y1: 5,
+                                x2: 1134,
+                                y2: 5,
+                                lineWidth: 2,
+                                lineColor: "#009f53"
+                            }
+                        ]
+                    }
+                ]
+            };
+        },
+
+        footer: function (pagina, paginas) {
+
+            return {
+
+                margin: [28, 10, 28, 0],
+
+                columns: [
+
+                    {
+                        text: "FEPADE | Sistema de Cotizaciones",
+                        fontSize: 8,
+                        color: "#64748b"
+                    },
+
+                    {
+                        text: "Generado: " + fechaGeneracion,
+                        fontSize: 8,
+                        alignment: "center",
+                        color: "#64748b"
+                    },
+
+                    {
+                        text: "Página " + pagina + " de " + paginas,
+                        fontSize: 8,
+                        alignment: "right",
+                        color: "#64748b"
+                    }
+                ]
+            };
+        },
+
+        content: [
+
+            {
+                text: "Reporte de cotizaciones",
+                fontSize: 19,
+                bold: true,
+                margin: [0, 0, 0, 8]
+            },
+
+            {
+                columns: [
+
+                    {
+                        text: [
+                            {
+                                text: "Registros: ",
+                                bold: true
+                            },
+                            formatoCantidadCotizaciones(
+                                datos.body.length
+                            )
+                        ]
+                    },
+
+                    {
+                        text: [
+                            {
+                                text: "Estado: ",
+                                bold: true
+                            },
+                            estado
+                        ]
+                    },
+
+                    {
+                        text: [
+                            {
+                                text: "Fecha de generación: ",
+                                bold: true
+                            },
+                            fechaGeneracion
+                        ],
+                        alignment: "right"
+                    }
+                ],
+
+                margin: [0, 0, 0, 8]
+            },
+
+            {
+                text: busqueda
+                    ? "Búsqueda aplicada: " + busqueda
+                    : "Listado de cotizaciones según los filtros seleccionados.",
+
+                color: "#64748b",
+
+                margin: [0, 0, 0, 12]
+            },
+
+            {
+                table: {
+
+                    headerRows: 1,
+
+                    dontBreakRows: true,
+
+                    widths: [
+                        27,
+                        118,
+                        "*",
+                        105,
+                        77,
+                        155,
+                        85,
+                        65,
+                        68,
+                        65,
+                        65
+                    ],
+
+                    body: cuerpo
+                },
+
+                layout: {
+
+                    fillColor: function (fila) {
+
+                        if (fila === 0) {
+
+                            return "#008c49";
+                        }
+
+                        return fila % 2 === 0
+                            ? "#f2f5f4"
+                            : "#ffffff";
+                    },
+
+                    hLineWidth: function (i) {
+
+                        return i === 0 ? 0 : 0.35;
+                    },
+
+                    vLineWidth: function () {
+
+                        return 0;
+                    },
+
+                    hLineColor: function () {
+
+                        return "#dce3df";
+                    },
+
+                    paddingLeft: function () {
+
+                        return 5;
+                    },
+
+                    paddingRight: function () {
+
+                        return 5;
+                    },
+
+                    paddingTop: function () {
+
+                        return 6;
+                    },
+
+                    paddingBottom: function () {
+
+                        return 6;
+                    }
+                }
+            }
+        ],
+
+        styles: {
+
+            encabezadoTabla: {
+
+                fontSize: 8.5,
+
+                bold: true,
+
+                color: "#ffffff"
+            },
+
+            celdaTabla: {
+
+                fontSize: 8,
+
+                lineHeight: 1.15
+            }
+        }
+    };
+
+    pdfMake.createPdf(documento).download(
+        "Cotizaciones_FEPADE.pdf"
+    );
+}
+
+
+function exportarCotizacionesCompletas(
+    tipo, e, dt, button, config, contexto
+) {
+
+    if (exportandoCotizaciones) {
+        return;
+    }
+
+    if (dt.settings()[0].jqXHR &&
+        dt.settings()[0].jqXHR.readyState !== 4) {
+
+        bootbox.alert(
+            "Espere a que finalice la carga del listado."
+        );
+
+        return;
+    }
+
+    var parametrosActuales = dt.ajax.params();
+
+    if (!parametrosActuales) {
+
+        bootbox.alert(
+            "El listado todavia no esta disponible."
+        );
+
+        return;
+    }
+
+    var parametros = $.extend(
+        true, {}, parametrosActuales
+    );
+
+    parametros.start = 0;
+    parametros.length = -1;
+
+    // Compatibilidad con parametros antiguos.
+    parametros.iDisplayStart = 0;
+    parametros.iDisplayLength = -1;
+
+    var ventana = null;
+
+    if (tipo === "print") {
+
+        ventana = window.open("", "_blank");
+
+        if (!ventana) {
+
+            bootbox.alert(
+                "Permita las ventanas emergentes " +
+                "para poder imprimir."
+            );
+
+            return;
+        }
+
+        ventana.document.title = "Preparando impresion";
+
+        ventana.document.body.textContent =
+            "Preparando los registros. Espere un momento...";
+    }
+
+    exportandoCotizaciones = true;
+
+    dt.buttons().disable();
+
+    mostrarEstadoExportacionCotizaciones(true);
+
+    $.ajax({
+
+        url: "../ajax/cotizacion.php?op=exportar_listado&formato=json",
+
+        type: "GET",
+
+        dataType: "json",
+
+        data: parametros,
+
+        cache: false,
+
+        timeout: 120000
+
+    }).done(function (respuesta) {
+
+        try {
+
+            if (!respuesta || respuesta.error) {
+
+                throw new Error(
+                    respuesta && respuesta.error
+                        ? respuesta.error
+                        : "Respuesta no disponible."
+                );
+            }
+
+            
+            var registros = respuesta.filas;
+
+            if (
+                !Array.isArray(registros) ||
+                respuesta.total === undefined ||
+                Number(respuesta.total) !== registros.length
+            ) {
+
+                throw new Error(
+                    "La exportacion no contiene todos los registros esperados."
+                );
+            }
+
+
+            if (!Array.isArray(registros)) {
+
+                throw new Error(
+                    "La respuesta del listado no es valida."
+                );
+            }
+
+            if (!registros.length) {
+
+                if (ventana && !ventana.closed) {
+                    ventana.close();
+                }
+
+                bootbox.alert(
+                    "No hay registros para exportar " +
+                    "con los filtros seleccionados."
+                );
+
+                return;
+            }
+
+            var datos = prepararDatosExportacionCotizaciones(
+                dt, registros, respuesta.encabezados
+            );
+
+            if (tipo === "pdfHtml5") {
+
+                generarPDFCotizaciones(datos, parametros);
+
+                return;
+            }
+
+            if (tipo === "print") {
+
+                imprimirCotizacionesCompletas(ventana, datos);
+
+                return;
+            }
+
+            if (tipo === "csv") {
+
+                generarCSVCotizaciones(datos);
+
+                return;
+            }
+
+            if (tipo === "copyHtml5") {
+
+                copiarCotizacionesCompletas(datos);
+
+                return;
+            }
+
+            // Reutilizar las acciones originales de
+            // DataTables Buttons para Excel y PDF.
+
+            var accionOriginal =
+                $.fn.dataTable.ext.buttons[tipo].action;
+
+            var exportDataOriginal =
+                dt.buttons.exportData;
+
+            try {
+
+                // Sustituir temporalmente los datos
+                // de exportacion, no la tabla visible.
+
+                dt.buttons.exportData = function () {
+
+                    return datos;
+                };
+
+                accionOriginal.call(
+                    contexto, e, dt, button, config
+                );
+
+            } finally {
+
+                dt.buttons.exportData =
+                    exportDataOriginal;
+            }
+
+        } catch (error) {
+
+            if (ventana && !ventana.closed) {
+                ventana.close();
+            }
+
+            console.error(
+                "Error de exportacion:", error
+            );
+
+            bootbox.alert(
+                $("<div>").text(
+                    error.message ||
+                    "No se pudo completar la exportacion."
+                ).html()
+            );
+        }
+
+    }).fail(function (xhr, estado) {
+
+        if (ventana && !ventana.closed) {
+            ventana.close();
+        }
+
+        bootbox.alert(
+            estado === "timeout"
+                ? "La exportacion excedio el tiempo de espera."
+                : "No se pudo obtener la informacion. " +
+                  "Verifique su conexion e intente nuevamente."
+        );
+
+    }).always(function () {
+
+        exportandoCotizaciones = false;
+
+        mostrarEstadoExportacionCotizaciones(false);
+
+        dt.buttons().enable();
+    });
+}
+
+
+
+
+// ============================================================
+// FILTROS COMPACTOS DE COTIZACIONES
+// ============================================================
+
+var estadoFiltroCotizaciones = "";
+
+var coloresEstadoCotizacion = {
+    "1": "#64748b",
+    "2": "#0891b2",
+    "3": "#2563eb",
+    "4": "#15803d",
+    "5": "#dc2626",
+    "6": "#d97706",
+    "7": "#b45309",
+    "8": "#0284c7"
+};
+
+function formatoCantidadCotizaciones(cantidad) {
+
+    return Number(cantidad || 0).toLocaleString("en-US");
+}
+
+function actualizarSeleccionEstadoCotizaciones() {
+
+    $("#cot-filtros-estados .cot-filtro").each(function () {
+
+        var seleccionado =
+            String($(this).attr("data-estado")) ===
+            estadoFiltroCotizaciones;
+
+        $(this)
+            .toggleClass("cot-filtro-activo", seleccionado)
+            .attr("aria-pressed", seleccionado ? "true" : "false");
+    });
+}
+
+function crearFiltroEstadoCotizaciones(
+    id,
+    nombre,
+    cantidad,
+    color
+) {
+
+    var boton = $("<button>", {
+        type: "button",
+        "class": "cot-filtro",
+        "data-estado": String(id),
+        "aria-pressed": "false"
+    });
+
+    $("<span>", {
+        "class": "cot-filtro-punto"
+    })
+        .css("background-color", color)
+        .appendTo(boton);
+
+    $("<span>", {
+        "class": "cot-filtro-nombre"
+    })
+        .text(nombre)
+        .appendTo(boton);
+
+    $("<strong>", {
+        "class": "cot-filtro-cantidad"
+    })
+        .text(formatoCantidadCotizaciones(cantidad))
+        .appendTo(boton);
+
+    return boton;
+}
+
+function actualizarContadoresCotizaciones(respuesta) {
+
+    if (!respuesta ||
+        respuesta.error ||
+        !Array.isArray(respuesta.contadores)) {
+
+        return;
+    }
+
+    var total = Number(respuesta.recordsTotal || 0);
+
+    $("#cot-total-disponibles")
+        .text(formatoCantidadCotizaciones(total));
+
+    var contenedor = $("#cot-filtros-estados");
+
+    contenedor.empty();
+
+    contenedor.append(
+        crearFiltroEstadoCotizaciones(
+            "",
+            "Todas",
+            total,
+            "#009f53"
+        )
+    );
+
+    // Orden del flujo de trabajo.
+    // Los nombres se obtienen de la base de datos.
+
+    var orden = [
+        "1", "2", "3", "8",
+        "4", "5", "6", "7"
+    ];
+
+    var estados = respuesta.contadores.slice();
+
+    estados.sort(function (a, b) {
+
+        var indiceA = orden.indexOf(String(a.id));
+        var indiceB = orden.indexOf(String(b.id));
+
+        return (indiceA < 0 ? 999 : indiceA) -
+               (indiceB < 0 ? 999 : indiceB);
+    });
+
+    estados.forEach(function (estado) {
+
+        contenedor.append(
+            crearFiltroEstadoCotizaciones(
+                estado.id,
+                estado.nombre,
+                estado.cantidad,
+                coloresEstadoCotizacion[String(estado.id)]
+                    || "#64748b"
+            )
+        );
+    });
+
+    actualizarSeleccionEstadoCotizaciones();
+}
+
+$(document)
+    .off("click.cotFiltroEstado", "#cot-filtros-estados .cot-filtro")
+    .on(
+        "click.cotFiltroEstado",
+        "#cot-filtros-estados .cot-filtro",
+        function () {
+
+            if (exportandoCotizaciones) {
+
+                return;
+            }
+
+            var nuevoEstado = String(
+                $(this).attr("data-estado")
+            );
+
+            if (nuevoEstado === estadoFiltroCotizaciones) {
+
+                return;
+            }
+
+            estadoFiltroCotizaciones = nuevoEstado;
+
+            actualizarSeleccionEstadoCotizaciones();
+
+            if ($.fn.dataTable.isDataTable("#tbllistado")) {
+
+                $("#tbllistado")
+                    .DataTable()
+                    .ajax.reload(null, true);
+            }
+        }
+    );
+
 
 function listar() {
 
-    tabla = $("#tbllistado").dataTable({
+    if ($.fn.dataTable.isDataTable("#tbllistado")) {
 
-        responsive:true, //Activamos la tabla responsiva
+        tabla = $("#tbllistado").DataTable();
 
-        "aProcessing":true, //Activamos el procesamiento del datatables
+        tabla.ajax.reload(null, true);
 
-        "aServerSide":true, //Paginación y filtrado realizados por el servidor
-
-        dom:'Bfrtip', //Definimos los elementos del control de tabla
-
-        buttons: [
-
-            'copy',
-
-            'excel',
-
-            'csv',
-
-            'pdf',
-
-            'print'
-
-        ],
-
-        "ajax": {
-
-            url: '../ajax/cotizacion.php?op=listar',
-
-            type: "get",
-
-            dataType: "json",
-
-            error: function(e) {
-
-                console.log(e.responseText);
-
-            }
-
-        },
-
-        "bDestroy": true,
-
-        "iDisplayLength": 10, //paginación
-
-        "order": [[0, "desc"]],
-
-		//"scrollX": true, //Se desactivó por que dañaba la tabla
-
-		//"scrollCollapse": false, //Se desactivó por que dañaba la tabla
-
-		"language": {           
-
-            "sProcessing":     "Procesando...",
-
-            "sLengthMenu":     "Mostrar _MENU_ registros",
-
-            "sZeroRecords":    "No se encontraron resultados",
-
-            "sEmptyTable":     "Ningún dato disponible en esta tabla",
-
-            "sInfo":           "Mostrando registros del _START_ al _END_ de un total de _TOTAL_ registros",
-
-            "sInfoEmpty":      "Mostrando registros del 0 al 0 de un total de 0 registros",
-
-            "sInfoFiltered":   "(filtrado de un total de _MAX_ registros)",
-
-            "sInfoPostFix":    "",
-
-            "sSearch":         "Buscar:",
-
-            "sUrl":            "",
-
-            "sInfoThousands":  ",",
-
-            "sLoadingRecords": "Cargando...",
-
-            "oPaginate": {
-
-                "sFirst":    "Primero",
-
-                "sLast":     "Último",
-
-                "sNext":     "Siguiente",
-
-                "sPrevious": "Anterior"
-
-            },
-
-            "oAria": {
-
-                "sSortAscending":  ": Activar para ordenar la columna de manera ascendente",
-
-                "sSortDescending": ": Activar para ordenar la columna de manera descendente"
-
-            }            
-
-        }	
-
-    }).DataTable();
-
-    //Función para que el Buscador Datatable realice su función sin importar si se ponen tildes. 
-
-    function removeAccents ( data ) {
-
-        if ( data.normalize ) {
-
-            //Use la API I18n si está disponible para dividir caracteres y acentos, luego elimine los acentos al por mayor. 
-
-            //Tenga en cuenta que utilizamos los datos originales y los nuevos para permitir la búsqueda de cualquiera de las formas.
-
-            return data +' '+ data
-
-                .normalize('NFD')
-
-                .replace(/[\u0300-\u036f]/g, '');
-
-        }
-
-        return data;
-
+        return;
     }
 
-    var searchType = jQuery.fn.DataTable.ext.type.search;
+    tabla = $("#tbllistado").DataTable({
 
-    searchType.string = function ( data ) {
+        responsive: true,
+        processing: true,
+        serverSide: true,
+        destroy: false,
+        searching: true,
+        ordering: true,
+        paging: true,
+        lengthChange: true,
+        pageLength: 10,
+        lengthMenu: [
+            [5, 10, 25, 50, 100],
+            [5, 10, 25, 50, 100]
+        ],
+        searchDelay: 400,
+        columnDefs: [
+            {
+                targets: 10,
 
-        return ! data ?
+                render: function (data, type) {
 
-            '' :
+                    if (type !== "display") {
 
-            typeof data === 'string' ?
+                        return data;
+                    }
 
-                removeAccents( data ) :
+                    var nombre = String(data || "");
 
-                data;
+                    var normalizado = nombre
+                        .toLowerCase()
+                        .normalize("NFD")
+                        .replace(/[\u0300-\u036f]/g, "");
 
-    };
+                    var clase = "cot-estado-neutro";
 
-    searchType.html = function ( data ) {
+                    if (/autorizad/.test(normalizado)) {
 
-        return ! data ?
+                        clase = "cot-estado-azul";
 
-            '' :
+                    } else if (/aceptad|aprobad/.test(normalizado)) {
 
-            typeof data === 'string' ?
+                        clase = "cot-estado-verde";
 
-                removeAccents( data.replace( /<.*?>/g, '' ) ) :
+                    } else if (/enviad|finalizad/.test(normalizado)) {
 
-                data;
+                        clase = "cot-estado-celeste";
 
-    };
+                    } else if (/denegad|rechazad|cancelad/.test(normalizado)) {
 
+                        clase = "cot-estado-rojo";
+
+                    } else if (/suspendid|pendiente/.test(normalizado)) {
+
+                        clase = "cot-estado-naranja";
+                    }
+
+                    return $("<span>", {
+                        "class": "cot-estado " + clase
+                    }).text(nombre).prop("outerHTML");
+                }
+            },
+            {
+                targets: 11,
+                orderable: false,
+                searchable: false
+            }
+        ],
+        order: [[0, 'desc']],
+        dom: 'Blfrtip',
+        
+        buttons: botonesExportacionCotizaciones(),
+
+        drawCallback: function () {
+
+            var api = this.api();
+
+            actualizarContadoresCotizaciones(
+                api.ajax.json()
+            );
+        },
+
+        ajax: {
+            url: '../ajax/cotizacion.php?op=listar',
+            type: 'GET',
+            dataType: 'json',
+
+            data: function (d) {
+
+                d.estado_filtro = estadoFiltroCotizaciones;
+            },
+            error: function (xhr) {
+                console.error('Error al cargar cotizaciones:', xhr.responseText);
+            }
+        },
+        language: {
+            processing: 'Procesando...',
+            lengthMenu: 'Mostrar _MENU_ registros',
+            zeroRecords: 'No se encontraron resultados',
+            emptyTable: 'Ningún dato disponible en esta tabla',
+            info: 'Mostrando registros del _START_ al _END_ de un total de _TOTAL_ registros',
+            infoEmpty: 'Mostrando registros del 0 al 0 de un total de 0 registros',
+            infoFiltered: '(filtrado de un total de _MAX_ registros)',
+            search: 'Buscar:',
+            loadingRecords: 'Cargando...',
+            paginate: { first: 'Primero', last: 'Último', next: 'Siguiente', previous: 'Anterior' }
+        }
+    });
 }
 
 $(document).ready(function () {
     const buscar = getParametro('buscar');
-
-    if (buscar) {
-        tabla.search(buscar).draw();
-    }
+    if (buscar && tabla) tabla.search(buscar).draw();
 });
-
-
 
 //Función para guardar o editar
 
@@ -537,6 +1739,7 @@ function cambiarestado(idcotizacion, estadoActual) {
                             </div>
                         </div>
                         <div class="modal-footer">
+                            ${window.PERMISO_SOLICITAR_ELIMINACION === true ? `<button type="button" class="btn btn-danger btn-lg" id="btnSolicitarEliminacionEstado"><i class="fa fa-trash-o"></i> Solicitar eliminación</button>` : ''}
                             <button type="button" class="btn btn-secondary btn-lg" data-dismiss="modal">
                                 <i class="fa fa-times"></i> Cancelar
                             </button>
@@ -565,6 +1768,11 @@ function cambiarestado(idcotizacion, estadoActual) {
         // Mostrar modal (Bootstrap 4)
         $('#modalCambiarEstado').modal('show');
         
+        $('#btnSolicitarEliminacionEstado').on('click', function () {
+            $('#modalCambiarEstado').modal('hide');
+            solicitarEliminacionCotizacion(idcotizacion);
+        });
+
         // Event listener para los botones de estado
         $('.estado-btn').on('click', function(){
             let nuevoEstado = $(this).data('estado');
@@ -1349,3 +2557,229 @@ function verTimeline(idcotizacion){
 
 
 init();
+
+// =============================================================
+// SOLICITUDES DE ELIMINACION LOGICA - FEPADE
+// =============================================================
+
+function mensajeEliminacionError(xhr, mensaje) {
+    var respuesta = xhr && xhr.responseJSON;
+
+    if (respuesta && respuesta.mensaje) {
+        return respuesta.mensaje;
+    }
+
+    return (xhr && xhr.responseText && xhr.responseText.length < 300 ? xhr.responseText : '') || mensaje || 'No se pudo completar la operación.';
+}
+
+function solicitarEliminacionCotizacion(idcotizacion) {
+    bootbox.prompt(
+        'Indique el motivo para solicitar la eliminación de la cotización #' +
+        idcotizacion + ' (mínimo 10 caracteres):',
+        function (motivo) {
+            if (motivo === null) return;
+
+            motivo = $.trim(motivo || '');
+
+            if (motivo.length < 10) {
+                bootbox.alert('El motivo debe tener al menos 10 caracteres.');
+                return;
+            }
+
+            $.ajax({
+                url: '../ajax/cotizacion.php?op=solicitar_eliminacion',
+                type: 'POST',
+                dataType: 'json',
+                data: {
+                    idcotizacion: idcotizacion,
+                    motivo: motivo,
+                    csrf_token: CSRF_ELIMINACION
+                }
+            }).done(function (respuesta) {
+                if (respuesta.ok) {
+                    bootbox.alert(
+                        'La solicitud se registró correctamente y está pendiente de revisión.'
+                    );
+                } else {
+                    bootbox.alert(respuesta.mensaje || 'No se pudo registrar.');
+                }
+            }).fail(function (xhr) {
+                bootbox.alert(
+                    mensajeEliminacionError(xhr, 'Error al registrar la solicitud.')
+                );
+            });
+        }
+    );
+}
+
+function escaparTextoEliminacion(valor) {
+    return $('<div>').text(valor == null ? '' : String(valor)).html();
+}
+
+function mostrarSolicitudesEliminacion() {
+    $.ajax({
+        url: '../ajax/cotizacion.php?op=listar_solicitudes_eliminacion',
+        type: 'GET',
+        dataType: 'json'
+    }).done(function (respuesta) {
+        if (!respuesta.ok) {
+            bootbox.alert(respuesta.mensaje || 'No se pudo consultar.');
+            return;
+        }
+
+        var solicitudes = respuesta.data || [];
+        var contenido = '';
+
+        if (!solicitudes.length) {
+            contenido = '<p>No hay solicitudes pendientes.</p>';
+        } else {
+            contenido =
+                '<div class="table-responsive">' +
+                '<table class="table table-striped table-bordered">' +
+                '<thead><tr>' +
+                '<th>Referencia</th><th>Empresa</th>' +
+                '<th>Solicitado por</th><th>Motivo</th>' +
+                '<th>Fecha</th><th>Acciones</th>' +
+                '</tr></thead><tbody>';
+
+            solicitudes.forEach(function (s) {
+                var id = parseInt(s.id, 10);
+
+                contenido +=
+                    '<tr>' +
+                    '<td>' + escaparTextoEliminacion(s.CODREFERENCIA) + '</td>' +
+                    '<td>' + escaparTextoEliminacion(s.EMPRESA) + '</td>' +
+                    '<td>' + escaparTextoEliminacion(s.solicitado_por) + '</td>' +
+                    '<td>' + escaparTextoEliminacion(s.motivo) + '</td>' +
+                    '<td>' + escaparTextoEliminacion(s.solicitado_at) + '</td>' +
+                    '<td>' +
+                    '<button type="button" class="btn btn-info btn-xs localizar-cotizacion" data-referencia="' + escaparTextoEliminacion(s.CODREFERENCIA) + '">Ver cotización</button> ' +
+                    '<button type="button" class="btn btn-success btn-xs revisar-eliminacion" ' +
+                    'data-id="' + id + '" data-decision="APROBADA">' +
+                    'Aprobar</button> ' +
+                    '<button type="button" class="btn btn-warning btn-xs revisar-eliminacion" ' +
+                    'data-id="' + id + '" data-decision="RECHAZADA">' +
+                    'Rechazar</button>' +
+                    '</td></tr>';
+            });
+
+            contenido += '</tbody></table></div>';
+        }
+
+        var dialogo = bootbox.dialog({
+            title: 'Solicitudes pendientes de eliminación',
+            message: contenido,
+            size: 'large',
+            buttons: {
+                cerrar: {
+                    label: 'Cerrar',
+                    className: 'btn-default'
+                }
+            }
+        });
+
+        dialogo.on('click', '.localizar-cotizacion', function () {
+            var referencia = $(this).attr('data-referencia') || '';
+            dialogo.modal('hide');
+            if (tabla) tabla.search(referencia).draw();
+            $('#listadoregistros').show();
+            $('#formularioregistros').hide();
+        });
+
+        dialogo.on('click', '.revisar-eliminacion', function () {
+            var id = parseInt($(this).attr('data-id'), 10);
+            var decision = $(this).attr('data-decision');
+
+            dialogo.modal('hide');
+
+            if (decision === 'APROBADA') {
+                bootbox.confirm(
+                    '¿Confirma la eliminación de esta cotización? ' +
+                    'La cotización, todas sus fechas registradas y los ' +
+                    'insumos asociados dejarán de estar disponibles para ' +
+                    'consulta, modificación o descarga. ' +
+                    'Esta acción no podrá revertirse desde el sistema.',
+                    function (confirmado) {
+                        if (confirmado) {
+                            enviarRevisionEliminacion(id, decision, '');
+                        } else {
+                            mostrarSolicitudesEliminacion();
+                        }
+                    }
+                );
+            } else {
+                bootbox.prompt(
+                    'Indique el motivo del rechazo:',
+                    function (observacion) {
+                        if (observacion === null) {
+                            mostrarSolicitudesEliminacion();
+                            return;
+                        }
+
+                        observacion = $.trim(observacion || '');
+
+                        if (!observacion) {
+                            bootbox.alert('Debe indicar el motivo del rechazo.');
+                            return;
+                        }
+
+                        enviarRevisionEliminacion(
+                            id,
+                            decision,
+                            observacion
+                        );
+                    }
+                );
+            }
+        });
+
+    }).fail(function (xhr) {
+        bootbox.alert(
+            mensajeEliminacionError(xhr, 'Error consultando solicitudes.')
+        );
+    });
+}
+
+function enviarRevisionEliminacion(idSolicitud, decision, observacion) {
+    $.ajax({
+        url: '../ajax/cotizacion.php?op=revisar_solicitud_eliminacion',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            id_solicitud: idSolicitud,
+            decision: decision,
+            observacion: observacion,
+            csrf_token: CSRF_ELIMINACION
+        }
+    }).done(function (respuesta) {
+        if (respuesta.ok) {
+            bootbox.alert(
+                decision === 'APROBADA'
+                    ? 'La cotización ha sido eliminada correctamente.'
+                    : 'Solicitud rechazada.'
+            );
+
+            if (typeof tabla !== 'undefined' && tabla) {
+                tabla.ajax.reload(null, false);
+            }
+        } else {
+            bootbox.alert(
+                respuesta.mensaje || 'No se pudo revisar la solicitud.'
+            );
+        }
+    }).fail(function (xhr) {
+        bootbox.alert(
+            mensajeEliminacionError(xhr, 'Error al revisar la solicitud.')
+        );
+    });
+}
+
+
+// Permisos dinámicos de eliminación lógica. El servidor siempre valida cada operación.
+window.PERMISO_SOLICITAR_ELIMINACION = false;
+$(function () {
+    $.getJSON('../ajax/cotizacion.php?op=permisos_eliminacion')
+        .done(function (r) {
+            window.PERMISO_SOLICITAR_ELIMINACION = !!(r && r.ok && r.solicitar);
+        });
+});

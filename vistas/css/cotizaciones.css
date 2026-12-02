@@ -1,0 +1,297 @@
+
+/* ==========================================================
+   COTIZACIONES FEPADE
+   Estilos exclusivos del listado principal
+   ========================================================== */
+
+#listadoregistros {
+    width: 100%;
+    padding: 12px;
+}
+
+#listadoregistros #tbllistado {
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+/* Barra compacta de indicadores */
+
+#cot-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.cot-resumen-titulo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 12px;
+    border-right: 1px solid #e5e7eb;
+    white-space: nowrap;
+}
+
+.cot-resumen-titulo span {
+    color: #64748b;
+    font-size: 12px;
+}
+
+#cot-total-disponibles {
+    color: #008c49;
+    font-size: 19px;
+    font-weight: 700;
+}
+
+.cot-filtros-estados {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    flex: 1;
+}
+
+.cot-filtro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 29px;
+    padding: 4px 9px;
+    border: 1px solid #e0e4e7;
+    border-radius: 4px;
+    background: #fff;
+    color: #475569;
+    font-size: 11px;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+}
+
+.cot-filtro:hover {
+    background: #f5f7f6;
+    border-color: #a7b9af;
+}
+
+.cot-filtro:focus {
+    outline: 2px solid #8ccca9;
+    outline-offset: 1px;
+}
+
+.cot-filtro-activo {
+    background: #edf8f1;
+    border-color: #009f53;
+    color: #00783e;
+}
+
+.cot-filtro-punto {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.cot-filtro-cantidad {
+    font-size: 11px;
+    font-weight: 700;
+    color: inherit;
+}
+
+.cot-cargando-estados {
+    font-size: 12px;
+    color: #64748b;
+}
+
+/* Controles DataTables */
+
+#tbllistado_wrapper .dt-buttons {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 8px;
+    margin-right: 14px;
+}
+
+#tbllistado_wrapper .dt-button {
+    background: #fff !important;
+    border: 1px solid #dce1e5 !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+    color: #475569 !important;
+    font-size: 11px;
+    padding: 5px 10px;
+    margin: 0 !important;
+    line-height: 18px;
+}
+
+#tbllistado_wrapper .dt-button:hover {
+    background: #f1f5f3 !important;
+    border-color: #a7b9af !important;
+    color: #008c49 !important;
+}
+
+#tbllistado_wrapper .dataTables_length {
+    margin-top: 3px;
+    margin-bottom: 8px;
+}
+
+#tbllistado_wrapper .dataTables_length select {
+    border: 1px solid #dce1e5;
+    border-radius: 4px;
+    padding: 4px;
+    background: #fff;
+}
+
+#tbllistado_wrapper .dataTables_filter {
+    margin-bottom: 10px;
+}
+
+#tbllistado_wrapper .dataTables_filter input {
+    min-height: 30px;
+    width: 215px;
+    border: 1px solid #dce1e5;
+    border-radius: 4px;
+    padding: 5px 10px;
+    outline: none;
+}
+
+#tbllistado_wrapper .dataTables_filter input:focus {
+    border-color: #009f53;
+}
+
+/* Tabla principal */
+
+#tbllistado thead th {
+    background-color: #f4f6f5;
+    color: #374151;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 11px 8px;
+    border-bottom: 2px solid #dce3df;
+    vertical-align: middle;
+}
+
+#tbllistado tbody td {
+    font-size: 12px;
+    padding: 9px 8px;
+    vertical-align: middle;
+    border-color: #e8ecea;
+}
+
+#tbllistado tbody tr:hover td {
+    background-color: #f0f8f3;
+}
+
+#tbllistado tbody td:nth-child(2) {
+    font-weight: 600;
+    color: #334155;
+    white-space: nowrap;
+}
+
+#tbllistado tbody td:nth-child(10) {
+    white-space: nowrap;
+}
+
+/* Ocultar visualmente encabezados duplicados */
+
+#tbllistado tfoot {
+    display: none;
+}
+
+/* Estados discretos */
+
+.cot-estado {
+    display: inline-block;
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    white-space: nowrap;
+}
+
+.cot-estado-neutro {
+    color: #475569;
+    background: #f1f5f9;
+}
+
+.cot-estado-azul {
+    color: #1d4ed8;
+    background: #eff6ff;
+}
+
+.cot-estado-verde {
+    color: #15803d;
+    background: #ecfdf3;
+}
+
+.cot-estado-celeste {
+    color: #0369a1;
+    background: #f0f9ff;
+}
+
+.cot-estado-rojo {
+    color: #b91c1c;
+    background: #fef2f2;
+}
+
+.cot-estado-naranja {
+    color: #b45309;
+    background: #fff7ed;
+}
+
+/* Botones de acciones:
+   NO se modifican sus colores, fondos ni dimensiones. */
+
+#tbllistado tbody td:last-child {
+    white-space: nowrap;
+}
+
+/* Paginacion */
+
+#tbllistado_wrapper .dataTables_info {
+    font-size: 12px;
+    color: #64748b;
+    padding-top: 14px;
+}
+
+#tbllistado_wrapper .dataTables_paginate {
+    padding-top: 9px;
+}
+
+#tbllistado_wrapper .dataTables_paginate .paginate_button {
+    font-size: 12px;
+    border-radius: 4px;
+}
+
+#tbllistado_wrapper .dataTables_paginate .paginate_button.current {
+    background: #009f53 !important;
+    border-color: #009f53 !important;
+    color: #fff !important;
+}
+
+/* Adaptacion a pantallas pequenas */
+
+@media (max-width: 767px) {
+
+    #cot-resumen {
+        align-items: flex-start;
+    }
+
+    .cot-resumen-titulo {
+        width: 100%;
+        border-right: none;
+    }
+
+    .cot-filtros-estados {
+        width: 100%;
+    }
+
+    #tbllistado_wrapper .dataTables_filter input {
+        width: 170px;
+    }
+}

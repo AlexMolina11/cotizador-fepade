@@ -17,6 +17,10 @@ use Dompdf\Options;
 
 $idcotizacion = $_GET['idcotizacion'] ?? '';
 
+require_once '../../config/ProteccionCotizacion.php';
+$idcotizacion = protegerDocumentoCotizacion($conexion, $idcotizacion);
+
+
 /* ===============================
    CONSULTAS
    =============================== */

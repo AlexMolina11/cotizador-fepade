@@ -2,15 +2,37 @@
 
 
 
-ini_set('display_errors', 1);
+ini_set('display_errors', 0);
 
-ini_set('display_startup_errors', 1);
+ini_set('display_startup_errors', 0);
 
 error_reporting(E_ALL);
 
 
 
 session_start();
+
+// Validar que exista una sesión autenticada.
+if (
+    empty($_SESSION['login']) ||
+    !isset($_SESSION['permiso']) ||
+    !isset($_SESSION['idorgeje'])
+) {
+    http_response_code(401);
+
+    error_log(
+        '[COTIZADOR_SESION] Operación bloqueada por sesión inválida. ' .
+        'Operación: ' . ($_GET['op'] ?? 'No especificada')
+    );
+
+    exit('Su sesión ha expirado. Por favor, vuelva a iniciar sesión.');
+}
+
+// Generar token de protección para eliminación lógica.
+if (empty($_SESSION['csrf_eliminacion'])) {
+    $_SESSION['csrf_eliminacion'] = bin2hex(random_bytes(32));
+}
+
 
 
 
@@ -378,6 +400,36 @@ if(isset($_SESSION["137VER44"]) && $_SESSION["137VER44"]==1){
 
 
 
+
+function notificarEliminacionStaging($evento, $idSolicitud)
+{
+    global $cotizacion;
+    try {
+        require_once '../config/EmailHelper.php';
+        $datos = $cotizacion->datosNotificacionEliminacion((int)$idSolicitud);
+        if (!$datos) throw new \RuntimeException('Solicitud sin datos de notificación');
+        if ($evento === 'SOLICITADA') {
+            $datos['destinatarios'] = $cotizacion->correosRevisoresEliminacion();
+            if (!$datos['destinatarios']) {
+                error_log('[CORREO_ELIMINACION] No existen revisores con permiso 142VER44');
+                return;
+            }
+        } else {
+            $email = (string)($datos['email_solicitante'] ?? '');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                error_log('[CORREO_ELIMINACION] Solicitante sin correo válido para solicitud ' . (int)$idSolicitud);
+                return;
+            }
+            $datos['destinatarios'] = [$email];
+        }
+        if (!enviarNotificacionEliminacion($evento, $datos)) {
+            error_log('[CORREO_ELIMINACION] Falló envío de ' . $evento . ' para solicitud ' . (int)$idSolicitud);
+        }
+    } catch (\Throwable $e) {
+        error_log('[CORREO_ELIMINACION] ' . $e->getMessage());
+    }
+}
+
 switch ($_GET["op"]) {
 
 
@@ -525,8 +577,10 @@ switch ($_GET["op"]) {
 
 
         } else {
-
-
+            if (!$cotizacion->cotizacionActiva((int)$idcotizacion)) {
+                echo 'Cotización no disponible.';
+                break;
+            }
 
             $rspta = $cotizacion->editar(
 
@@ -578,11 +632,259 @@ switch ($_GET["op"]) {
 
 
 
+    
+    // =========================================================
+    // SOLICITUDES DE ELIMINACION LOGICA
+    // =========================================================
+
+    case 'permisos_eliminacion':
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (empty($_SESSION['login']) || (int)($_SESSION['044COT'] ?? 0) !== 1) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'mensaje' => 'Acceso denegado']);
+            break;
+        }
+        echo json_encode([
+            'ok' => true,
+            'solicitar' => (int)($_SESSION['141SOL44'] ?? 0) === 1,
+            'revisar' => (int)($_SESSION['142VER44'] ?? 0) === 1
+        ]);
+    break;
+
+    case 'solicitar_eliminacion':
+
+        header('Content-Type: application/json; charset=utf-8');
+
+        $usuarioSolicitud = $_SESSION['login'] ?? '';
+        // Los permisos se resuelven por acción asignada, no por número de rol.
+
+        if (
+            $usuarioSolicitud === '' ||
+            (!isset($_SESSION['044COT']) || (int)$_SESSION['044COT'] !== 1) ||
+            (int)($_SESSION['141SOL44'] ?? 0) !== 1
+        ) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Usuario no autorizado'
+            ]);
+            break;
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Método no permitido'
+            ]);
+            break;
+        }
+
+        if (
+            empty($_SESSION['csrf_eliminacion']) ||
+            !hash_equals(
+                $_SESSION['csrf_eliminacion'],
+                (string) ($_POST['csrf_token'] ?? '')
+            )
+        ) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Token de seguridad inválido'
+            ]);
+            break;
+        }
+
+        try {
+            $idSolicitud = $cotizacion->solicitarEliminacion(
+                (int) ($_POST['idcotizacion'] ?? 0),
+                (string) ($_POST['motivo'] ?? ''),
+                $usuarioSolicitud
+            );
+
+            notificarEliminacionStaging('SOLICITADA', $idSolicitud);
+
+            echo json_encode([
+                'ok' => true,
+                'mensaje' => 'Solicitud registrada correctamente',
+                'id_solicitud' => $idSolicitud
+            ]);
+
+        } catch (Throwable $e) {
+            error_log('[ELIMINACION_LOGICA] ' . $e->getMessage());
+
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'No se pudo registrar la solicitud'
+            ]);
+        }
+
+    break;
+
+
+    case 'listar_solicitudes_eliminacion':
+
+        header('Content-Type: application/json; charset=utf-8');
+
+        $usuarioSolicitud = $_SESSION['login'] ?? '';
+        // Los permisos se resuelven por acción asignada, no por número de rol.
+
+        if (
+            $usuarioSolicitud === '' ||
+            (int)($_SESSION['044COT'] ?? 0) !== 1 ||
+            (int)($_SESSION['142VER44'] ?? 0) !== 1
+        ) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Acceso denegado'
+            ]);
+            break;
+        }
+
+        try {
+            $resultado = $cotizacion->listarSolicitudesEliminacion();
+
+            if (!$resultado) {
+                throw new Exception('Error consultando solicitudes');
+            }
+
+            $solicitudes = [];
+
+            while ($fila = $resultado->fetch_assoc()) {
+                $solicitudes[] = $fila;
+            }
+
+            echo json_encode([
+                'ok' => true,
+                'data' => $solicitudes
+            ], JSON_UNESCAPED_UNICODE);
+
+        } catch (Throwable $e) {
+            error_log('[ELIMINACION_LOGICA] ' . $e->getMessage());
+
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'No se pudieron consultar las solicitudes'
+            ]);
+        }
+
+    break;
+
+
+    case 'revisar_solicitud_eliminacion':
+
+        header('Content-Type: application/json; charset=utf-8');
+
+        $usuarioSolicitud = $_SESSION['login'] ?? '';
+        // Los permisos se resuelven por acción asignada, no por número de rol.
+
+        if (
+            $usuarioSolicitud === '' ||
+            (int)($_SESSION['044COT'] ?? 0) !== 1 ||
+            (int)($_SESSION['142VER44'] ?? 0) !== 1
+        ) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'No tiene permisos para revisar solicitudes'
+            ]);
+            break;
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            http_response_code(405);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Método no permitido'
+            ]);
+            break;
+        }
+
+        if (
+            empty($_SESSION['csrf_eliminacion']) ||
+            !hash_equals(
+                $_SESSION['csrf_eliminacion'],
+                (string) ($_POST['csrf_token'] ?? '')
+            )
+        ) {
+            http_response_code(403);
+            echo json_encode([
+                'ok' => false,
+                'mensaje' => 'Token de seguridad inválido'
+            ]);
+            break;
+        }
+
+        try {
+            $cotizacion->revisarSolicitudEliminacion(
+                (int) ($_POST['id_solicitud'] ?? 0),
+                (string) ($_POST['decision'] ?? ''),
+                $usuarioSolicitud,
+                (string) ($_POST['observacion'] ?? '')
+            );
+
+            $decisionCorreo = strtoupper(trim((string)($_POST['decision'] ?? '')));
+            notificarEliminacionStaging($decisionCorreo, (int)($_POST['id_solicitud'] ?? 0));
+
+            echo json_encode([
+                'ok' => true,
+                'mensaje' => 'Solicitud revisada correctamente'
+            ]);
+
+        } catch (Throwable $e) {
+
+            error_log(
+                '[ELIMINACION_LOGICA] ' . $e->getMessage()
+            );
+        
+            $mensajesPermitidos = [
+        
+                'No puede revisar su propia solicitud' =>
+                    'No puede revisar una solicitud de eliminación ' .
+                    'realizada por usted mismo. La solicitud debe ' .
+                    'ser revisada por otro usuario autorizado.',
+        
+                'La solicitud ya fue revisada' =>
+                    'Esta solicitud ya fue revisada por otro usuario.',
+        
+                'Cotización no disponible' =>
+                    'La cotización ya no se encuentra disponible.',
+        
+                'Solicitud no encontrada' =>
+                    'No se encontró la solicitud de eliminación.',
+        
+                'Debe indicar el motivo del rechazo' =>
+                    'Debe indicar el motivo por el cual rechaza ' .
+                    'la solicitud.',
+        
+                'Decisión inválida' =>
+                    'La decisión seleccionada no es válida.'
+        
+            ];
+        
+            $mensaje = $mensajesPermitidos[$e->getMessage()]
+                ?? 'No se pudo revisar la solicitud. ' .
+                   'Por favor, intente nuevamente.';
+        
+            echo json_encode([
+        
+                'ok' => false,
+        
+                'mensaje' => $mensaje
+        
+            ], JSON_UNESCAPED_UNICODE);
+        
+        }
+
+    break;
+
     case 'eliminar':
 
 
 
-        $rspta=$cotizacion->eliminar($idcotizacion);
+        $rspta=false; // Ruta de eliminación física deshabilitada definitivamente.
 
 
 
@@ -602,6 +904,11 @@ switch ($_GET["op"]) {
 
 
 
+        if (!$cotizacion->cotizacionActiva((int)$idcotizacion)) {
+            http_response_code(404);
+            echo json_encode(null);
+            break;
+        }
         $rspta=$cotizacion->mostrar($idcotizacion);
 
 
@@ -623,135 +930,115 @@ switch ($_GET["op"]) {
 
 
     case 'listar':
-
-
-
-        $rspta=$cotizacion->listar();
-
-
-
-        //Vamos a declarar un array
-
-
-
-        $data= Array();
-
-
-
-        
-
-
-
-        while ($reg = $rspta->fetch_object()) {            
-
-
-
-            $data[]= array(
-
-
-
-                "0"=>$reg->IDCOTIZACION,
-
-
-
-                "1"=>$reg->CODREFERENCIA,
-
-
-
-                "2"=>$reg->EMPRESA,
-
-
-
-                "3"=>$reg->NOMBRECONTACTO,
-
-
-
-                "4"=>'<a href="callto:'.$reg->TELCONTACTO.'">'.$reg->TELCONTACTO.'</a>',
-
-
-
-                "5"=>'<a href="mailto:'.$reg->CORREOCONTACTO.'">'.$reg->CORREOCONTACTO.'</a>',
-
-
-
-                "6"=>$reg->NOMBRETIPOEVENTO,
-
-
-
-                "7"=>$reg->NOMBRETIPOALQUILER,
-
-
-
-                "8"=>$reg->USURECOT,
-
-
-
-                "9"=>date("d-m-Y", strtotime($reg->FECHAREGCOT)),
-
-
-
-                "10"=>($reg->NOMBREESTADOCOT),
-
-
-
-                "11"=>'<div class="btn-group btn-group-sm" style="display:flex;">
-
-
-
-                <button '.$btn_stl_agdet.' class="btn btn-info" onclick="agregardetalle('.$reg->IDCOTIZACION.')" data-toggle="tooltip" data-placement="top" title="Agregar Detalle"><i class="fa fa-plus"></i></button>'.    
-
-
-
-                '<button '.$btn_stl_edi.' class="btn btn-warning" onclick="mostrar('.$reg->IDCOTIZACION.')" data-toggle="tooltip" data-placement="top" title="Editar Información"><i class="fa fa-pencil"></i></button>'.
-
-
-
-                '<button '.$btn_stl_camb_estado.' class="btn btn-primary" onclick="cambiarestado('.$reg->IDCOTIZACION.', '.$reg->ESTADOCOT.')" data-toggle="tooltip" title="Cambiar Estado"><i class="fa fa-exchange"></i></button>'.
-
-
-
-                '<button '.$btn_stl_pipeline.' class="btn btn-link" onclick="verTimeline('.$reg->IDCOTIZACION.')" data-toggle="tooltip" title="Pipeline de estados"><i class="fa fa-commenting"></i></button>'.
-
-
-
-                '<button '.$btn_stl_ver.' class="btn btn-success" onclick="vercotizacion('.$reg->IDCOTIZACION.')" data-toggle="tooltip" data-placement="top" title="Ver cotización"><i class="fa fa-eye"></i></button></div>'
-
-                
-
+    case 'exportar_listado':
+        $esExportacion = ($_GET['op'] === 'exportar_listado');
+        $draw = max(0, (int)($_GET['draw'] ?? 0));
+        try {
+            if (empty($_SESSION['login']) || !isset($_SESSION['044COT']) || (int)$_SESSION['044COT'] !== 1) {
+                http_response_code(403);
+                throw new Exception('Acceso denegado');
+            }
+            $busqueda = (string)($_GET['search']['value'] ?? $_GET['buscar'] ?? '');
+            $columna = (int)($_GET['order'][0]['column'] ?? $_GET['columna'] ?? 0);
+            $direccion = (string)($_GET['order'][0]['dir'] ?? $_GET['direccion'] ?? 'desc');
+            $resultado = $cotizacion->listarPaginado(
+                (int)($_GET['start'] ?? 0),
+                (int)($_GET['length'] ?? 10),
+                $busqueda,
+                $columna,
+                $direccion,
+                $esExportacion,
+                (string)($_GET['estado_filtro'] ?? '')
             );
 
+            $encabezados = [
+                'ID', 'Referencia', 'Empresa', 'Contacto', 'Teléfono', 'Correo',
+                'Tipo evento', 'Tipo alquiler', 'Usuario', 'Fecha', 'Estado'
+            ];
+            $filasExportacion = [];
+            $data = [];
+            foreach ($resultado['filas'] as $reg) {
+                $fecha = !empty($reg['FECHAREGCOT'])
+                    ? date('d-m-Y', strtotime($reg['FECHAREGCOT'])) : '';
+                $valores = [
+                    $reg['IDCOTIZACION'], $reg['CODREFERENCIA'], $reg['EMPRESA'],
+                    $reg['NOMBRECONTACTO'], $reg['TELCONTACTO'], $reg['CORREOCONTACTO'],
+                    $reg['NOMBRETIPOEVENTO'], $reg['NOMBRETIPOALQUILER'],
+                    $reg['USURECOT'], $fecha, $reg['NOMBREESTADOCOT']
+                ];
+                if ($esExportacion) {
+                    $filasExportacion[] = $valores;
+                    continue;
+                }
+                $id = (int)$reg['IDCOTIZACION'];
+                $estado = (int)$reg['ESTADOCOT'];
+                $telefono = htmlspecialchars((string)$reg['TELCONTACTO'], ENT_QUOTES, 'UTF-8');
+                $correo = htmlspecialchars((string)$reg['CORREOCONTACTO'], ENT_QUOTES, 'UTF-8');
+                $botones = '<div class="btn-group btn-group-sm" style="display:flex;">'
+                    . '<button '.$btn_stl_agdet.' class="btn btn-info" onclick="agregardetalle('.$id.')" title="Agregar Detalle"><i class="fa fa-plus"></i></button>'
+                    . '<button '.$btn_stl_edi.' class="btn btn-warning" onclick="mostrar('.$id.')" title="Editar Información"><i class="fa fa-pencil"></i></button>'
+                    . '<button '.$btn_stl_camb_estado.' class="btn btn-primary" onclick="cambiarestado('.$id.', '.$estado.')" title="Cambiar Estado"><i class="fa fa-exchange"></i></button>'
+                    . '<button '.$btn_stl_pipeline.' class="btn btn-link" onclick="verTimeline('.$id.')" title="Pipeline de estados"><i class="fa fa-commenting"></i></button>'
+                    . ((int)($_SESSION['141SOL44'] ?? 0) === 1
+                        ? '<button class="btn btn-danger" onclick="solicitarEliminacionCotizacion('.$id.')" title="Solicitar eliminación"><i class="fa fa-trash-o"></i></button>'
+                        : '')
+                    . '<button '.$btn_stl_ver.' class="btn btn-success" onclick="vercotizacion('.$id.')" title="Ver cotización"><i class="fa fa-eye"></i></button>'
+                    . '</div>';
+                $valores[4] = '<a href="tel:'.$telefono.'">'.$telefono.'</a>';
+                $valores[5] = '<a href="mailto:'.$correo.'">'.$correo.'</a>';
+                $valores[] = $botones;
+                $data[] = $valores;
+            }
 
+            if ($esExportacion) {
+                $formato = (string)($_GET['formato'] ?? 'json');
+                if ($formato === 'csv') {
+                    header('Content-Type: text/csv; charset=UTF-8');
+                    header('Content-Disposition: attachment; filename="cotizaciones_fepade.csv"');
+                    header('Cache-Control: no-store');
+                    $salida = fopen('php://output', 'w');
+                    fwrite($salida, "\xEF\xBB\xBF");
+                    fputcsv($salida, $encabezados, ';');
+                    foreach ($filasExportacion as $fila) {
+                        // Evitar interpretación de fórmulas en hojas de cálculo.
+                        foreach ($fila as &$celda) {
+                            $celda = (string)($celda ?? '');
+                            if (preg_match('/^[\x00-\x20]*[=+@\-]/u', $celda)) $celda = "'" . $celda;
+                        }
+                        unset($celda);
+                        fputcsv($salida, $fila, ';');
+                    }
+                    fclose($salida);
+                } else {
+                    header('Content-Type: application/json; charset=utf-8');
+                    header('Cache-Control: no-store');
+                    
+                    echo json_encode([
+                        'encabezados' => $encabezados,
+                        'filas' => $filasExportacion,
+                        'total' => $resultado['filtrados']
+                    ], JSON_INVALID_UTF8_SUBSTITUTE);
 
+                }
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'draw' => $draw,
+                    'recordsTotal' => $resultado['total'],
+                    'recordsFiltered' => $resultado['filtrados'],
+                    'contadores' => $resultado['contadores'],
+                    'data' => $data
+                ], JSON_INVALID_UTF8_SUBSTITUTE);
+            }
+        } catch (Throwable $e) {
+            error_log('[LISTADO_COTIZACIONES] ' . $e->getMessage());
+            if (!headers_sent()) header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'draw' => $draw, 'recordsTotal' => 0, 'recordsFiltered' => 0,
+                'data' => [], 'error' => 'No fue posible consultar las cotizaciones.'
+            ]);
         }
-
-
-
-        $results = array("sEcho" => 1, //Información para el datatables
-
-
-
-                         "iTotalRecords" => count($data),//enviamos el total registros al datatable
-
-
-
-                         "iTotalDisplayRecords" => count($data),//enviamos el total de registros a visualizar
-
-
-
-                         "aaData" =>$data);
-
-
-
-        echo json_encode($results);                 
-
-
-
     break;
-
-
-
-
-
 
 
     case 'listar_estados':
@@ -844,6 +1131,10 @@ switch ($_GET["op"]) {
 
         // 1) Obtener estado actual desde BD (no confiar en el front)
 
+        if (!$cotizacion->cotizacionActiva($idcotizacion)) {
+            echo 'Cotización no disponible';
+            break;
+        }
         $row = $cotizacion->obtenerEstadoActual($idcotizacion);
 
         if (!$row) {
@@ -1098,6 +1389,11 @@ switch ($_GET["op"]) {
 
 
 
+        if (!$cotizacion->cotizacionActiva($idcotizacion)) {
+            http_response_code(404);
+            echo json_encode(['success'=>false,'message'=>'Cotización no disponible']);
+            break;
+        }
         $rspta = $cotizacion->obtenerTimeline($idcotizacion);
 
 
@@ -1190,7 +1486,12 @@ switch ($_GET["op"]) {
 
 
 
-        $idcotizacion = $_POST['idcotizacion'];
+        $idcotizacion = (int)($_POST['idcotizacion'] ?? 0);
+        if (!$cotizacion->cotizacionActiva($idcotizacion)) {
+            http_response_code(404);
+            echo json_encode(['success'=>false,'message'=>'Cotización no disponible']);
+            break;
+        }
 
 
 

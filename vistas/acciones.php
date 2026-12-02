@@ -151,6 +151,7 @@ if(isset($_SESSION['034ACC']) && $_SESSION['034ACC']==1){
 									<option value='EDITAR'>EDITAR</option>
 
                                     <option value='ELIMINAR'>ELIMINAR</option>
+                                    <option value='SOLICITUD'>SOLICITUD</option>
 
 									<option value='ACTIVAR'>ACTIVAR</option>
 

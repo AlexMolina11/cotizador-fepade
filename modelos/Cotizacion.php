@@ -48,9 +48,20 @@ class Cotizacion{
 
         // usuario y ip (asegúrate que $_SESSION['login'] está definido)
 
-        $usuario = $_SESSION["login"];
-
-        $ip = $_SERVER["REMOTE_ADDR"];
+       // No permitir cotizaciones sin usuario autenticado.
+        if (
+            !isset($_SESSION['login']) ||
+            trim((string) $_SESSION['login']) === ''
+        ) {
+            error_log(
+                '[COTIZADOR] Registro bloqueado: usuario de sesión no disponible.'
+            );
+        
+            return false;
+        }
+        
+        $usuario = trim((string) $_SESSION['login']);
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
 
 
 
@@ -306,7 +317,7 @@ class Cotizacion{
 
 
 
-					    WHERE IDCOTIZACION=$idcotizacion";		   		
+					    WHERE IDCOTIZACION=$idcotizacion AND deleted_at IS NULL";		   		
 
 
 
@@ -326,18 +337,11 @@ class Cotizacion{
 
 
 
-    public function eliminar($idcotizacion){
-
-
-
-        $sql="DELETE FROM cot_cotizaciones WHERE IDCOTIZACION='$idcotizacion'";
-
-
-
-        return ejecutarConsulta($sql);
-
-
-
+    public function eliminar($idcotizacion)
+    {
+        // Eliminación física deshabilitada.
+        // La eliminación lógica requiere aprobación administrativa.
+        return false;
     }
 
 
@@ -438,7 +442,7 @@ class Cotizacion{
 
 
 
-                WHERE o.IDCOTIZACION=$idcotizacion";
+                WHERE o.IDCOTIZACION=$idcotizacion AND o.deleted_at IS NULL";
 
 
 
@@ -466,396 +470,266 @@ class Cotizacion{
 
 
 
-    public function listar(){
+    /**
+     * Listado paginado y exportaciones. Los filtros de acceso se aplican en SQL,
+     * antes de contar, buscar, ordenar y limitar los registros.
+     */
+    public function listarPaginado($inicio, $longitud, $busqueda, $columna, $direccion, $exportar = false, $estadoFiltro = "")
+    {
+        global $conexion;
 
+        $usuario = (string)($_SESSION['login'] ?? '');
+        $permiso = (string)($_SESSION['permiso'] ?? '0');
+        $orgeje = (string)($_SESSION['idorgeje'] ?? '');
+        $area = (string)($_SESSION['areares'] ?? '');
+        if ($usuario === '') {
+            throw new Exception('Sesión no válida');
+        }
 
+        $desde = ' FROM cot_cotizaciones o
+            LEFT JOIN cot_tipo_evento te ON te.IDTIPOEVENTO = o.IDTIPOEVENTO
+            LEFT JOIN cot_tipo_alquiler ta ON ta.IDTIPOALQUILER = o.IDTIPOALQUILER
+            LEFT JOIN cot_estados e ON e.IDESTADOCOT = o.ESTADOCOT ';
+        $condiciones = ['o.deleted_at IS NULL'];
+        $tipos = '';
+        $parametros = [];
 
-        $usuario        = $_SESSION["login"];
+        if ($area !== '0') {
+            $condiciones[] = 'o.IDAREARESPONSABLE = ?';
+            $tipos .= 's';
+            $parametros[] = $area;
+        }
+        if ($permiso === '2') {
+            $condiciones[] = 'o.IDORGEJE = ?';
+            $tipos .= 's';
+            $parametros[] = $orgeje;
+        } elseif ($permiso !== '1') {
+            // Mantener exactamente el criterio del listado original.
+            $condiciones[] = 'o.USUREACT = ?';
+            $tipos .= 's';
+            $parametros[] = $usuario;
+        }
+        $base = $desde . ' WHERE ' . implode(' AND ', $condiciones);
+        
+        $total = $this->contarListado($base, $tipos, $parametros);
 
+        // Los indicadores utilizan exactamente los mismos
+        // permisos y restricciones del listado principal.
 
+        $contadores = [];
 
-        $permisorol     = $_SESSION["permiso"];
+        if (!$exportar) {
 
+            $contadores = $this->contarPorEstadoListado(
+                $base,
+                $tipos,
+                $parametros
+            );
+        }
 
+        // El filtro de estado se aplica despues del conteo general.
 
-        $orgeje         = $_SESSION["idorgeje"];
+        $estadoFiltro = (string)$estadoFiltro;
 
+        if ($estadoFiltro !== '') {
 
+            $estadoValidado = filter_var(
+                $estadoFiltro,
+                FILTER_VALIDATE_INT
+            );
 
-        $areares        = $_SESSION['areares'];
+            if ($estadoValidado === false) {
 
+                throw new Exception('Filtro de estado no valido');
+            }
 
+            $base .= ' AND o.ESTADOCOT = ?';
 
+            $tipos .= 'i';
 
-
-
-
-        //Agregamos condicionante de área responsable
-
-
-
-        if($areares == "0"){
-
-
-
-            //Significa que tomará todas las áreas responsables
-
-
-
-            $where3 = "";
-
-
-
-            $where3b = "WHERE";
-
-
-
-        } else {
-
-
-
-            $where3 = 'WHERE o.IDAREARESPONSABLE = "'.$areares.'"';
-
-
-
-            $where3b = 'WHERE o.IDAREARESPONSABLE = "'.$areares.'" AND';
-
-
-
+            $parametros[] = $estadoValidado;
         }
 
 
-
-
-
-
-
-        if($permisorol=="1") {
-
-
-
-            //Permiso rol == 1 es Permiso total o Acceso Total
-
-
-
-            $sql = "SELECT 
-
-
-
-                        o.IDCOTIZACION, 
-
-
-
-                        o.CODREFERENCIA, 
-
-
-
-                        o.NRC,
-
-
-
-                        o.DESCRIPCIONCOT,
-
-
-
-                        o.EMPRESA,
-
-
-
-                        o.NOMBRECONTACTO,
-
-
-
-                        o.TELCONTACTO,
-
-
-
-                        o.CORREOCONTACTO,
-
-
-
-                        o.IDENTIDAD, 
-
-
-
-                        te.NOMBRETIPOEVENTO, 
-
-
-
-                        ta.NOMBRETIPOALQUILER,
-
-
-
-                        o.USURECOT,
-
-
-
-                        o.FECHAREGCOT,
-
-
-
-                        o.ESTADOCOT,
-
-
-
-                        e.NOMBREESTADOCOT
-
-
-
-                    FROM cot_cotizaciones as o
-
-
-
-                    LEFT OUTER JOIN cot_tipo_evento as te 
-
-
-
-                    ON te.IDTIPOEVENTO = o.IDTIPOEVENTO
-
-
-
-                    LEFT OUTER JOIN cot_tipo_alquiler as ta 
-
-
-
-                    ON ta.IDTIPOALQUILER = o.IDTIPOALQUILER
-
-
-
-                    LEFT OUTER JOIN cot_estados as e 
-
-
-
-                    ON e.IDESTADOCOT = o.ESTADOCOT
-
-
-
-                    $where3"; 
-
-
-
-        } else if($permisorol=="2") {
-
-
-
-            //Permiso rol == 2 es Permiso Total a tu Organización Ejecutora
-
-
-
-            $sql = "SELECT 
-
-
-
-                        o.IDCOTIZACION, 
-
-
-
-                        o.CODREFERENCIA, 
-
-
-
-                        o.NRC,
-
-
-
-                        o.DESCRIPCIONCOT,
-
-
-
-                        o.EMPRESA,
-
-
-
-                        o.NOMBRECONTACTO,
-
-
-
-                        o.TELCONTACTO,
-
-
-
-                        o.CORREOCONTACTO,
-
-
-
-                        o.IDENTIDAD, 
-
-
-
-                        te.NOMBRETIPOEVENTO, 
-
-
-
-                        ta.NOMBRETIPOALQUILER,
-
-
-
-                        o.USURECOT,
-
-
-
-                        o.FECHAREGCOT,
-
-
-
-                        o.ESTADOCOT,
-
-
-
-                        e.NOMBREESTADOCOT
-
-
-
-                    FROM cot_cotizaciones as o
-
-
-
-                    LEFT OUTER JOIN cot_tipo_evento as te 
-
-
-
-                    ON te.IDTIPOEVENTO = o.IDTIPOEVENTO
-
-
-
-                    LEFT OUTER JOIN cot_tipo_alquiler as ta 
-
-
-
-                    ON ta.IDTIPOALQUILER = o.IDTIPOALQUILER
-
-
-
-                    LEFT OUTER JOIN cot_estados as e 
-
-
-
-                    ON e.IDESTADOCOT = o.ESTADOCOT
-
-
-
-                    $where3b o.IDORGEJE = '$orgeje'";
-
-
-
-        } else {
-
-
-
-            //Permiso rol == 0 es Permiso unicamente a los registros del usuario
-
-
-
-            $sql = "SELECT 
-
-
-
-                        o.IDCOTIZACION, 
-
-
-
-                        o.CODREFERENCIA, 
-
-
-
-                        o.NRC,
-
-
-
-                        o.DESCRIPCIONCOT,
-
-
-
-                        o.EMPRESA,
-
-
-
-                        o.NOMBRECONTACTO,
-
-
-
-                        o.TELCONTACTO,
-
-
-
-                        o.CORREOCONTACTO,
-
-
-
-                        o.IDENTIDAD, 
-
-
-
-                        te.NOMBRETIPOEVENTO, 
-
-
-
-                        ta.NOMBRETIPOALQUILER,
-
-
-
-                        o.USURECOT,
-
-
-
-                        o.FECHAREGCOT,
-
-
-
-                        o.ESTADOCOT,
-
-
-
-                        e.NOMBREESTADOCOT
-
-
-
-                    FROM cot_cotizaciones as o
-
-
-
-                    LEFT OUTER JOIN cot_tipo_evento as te 
-
-
-
-                    ON te.IDTIPOEVENTO = o.IDTIPOEVENTO
-
-
-
-                    LEFT OUTER JOIN cot_tipo_alquiler as ta 
-
-
-
-                    ON ta.IDTIPOALQUILER = o.IDTIPOALQUILER
-
-
-
-                    LEFT OUTER JOIN cot_estados as e 
-
-
-
-                    ON e.IDESTADOCOT = o.ESTADOCOT
-
-
-
-                    $where3b o.USUREACT='$usuario'";
-
-
-
+        $busqueda = trim((string)$busqueda);
+        if ($busqueda !== '') {
+            // utf8mb4_unicode_ci compara texto con y sin tildes.
+            $campos = [
+                'o.IDCOTIZACION', 'o.CODREFERENCIA', 'o.EMPRESA',
+                'o.NOMBRECONTACTO', 'o.TELCONTACTO', 'o.CORREOCONTACTO',
+                'te.NOMBRETIPOEVENTO', 'ta.NOMBRETIPOALQUILER',
+                'o.USURECOT', 'o.FECHAREGCOT', 'e.NOMBREESTADOCOT'
+            ];
+            $comparaciones = [];
+            foreach ($campos as $campo) {
+                $comparaciones[] = "CONVERT($campo USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ?";
+                $tipos .= 's';
+                $parametros[] = '%' . $busqueda . '%';
+            }
+            $base .= ' AND (' . implode(' OR ', $comparaciones) . ')';
         }
+        
+        $filtrados = (
+            $busqueda === '' &&
+            $estadoFiltro === ''
+        )
+            ? $total
+            : $this->contarListado(
+                $base,
+                $tipos,
+                $parametros
+            );
 
 
-
-        return ejecutarConsulta($sql);
-
-
+        $ordenables = [
+            'o.IDCOTIZACION', 'o.CODREFERENCIA', 'o.EMPRESA',
+            'o.NOMBRECONTACTO', 'o.TELCONTACTO', 'o.CORREOCONTACTO',
+            'te.NOMBRETIPOEVENTO', 'ta.NOMBRETIPOALQUILER',
+            'o.USURECOT', 'o.FECHAREGCOT', 'e.NOMBREESTADOCOT'
+        ];
+        $indice = (int)$columna;
+        $orden = isset($ordenables[$indice]) ? $ordenables[$indice] : 'o.IDCOTIZACION';
+        $direccion = strtolower((string)$direccion) === 'asc' ? 'ASC' : 'DESC';
+        $sql = 'SELECT o.IDCOTIZACION, o.CODREFERENCIA, o.EMPRESA,
+                    o.NOMBRECONTACTO, o.TELCONTACTO, o.CORREOCONTACTO,
+                    te.NOMBRETIPOEVENTO, ta.NOMBRETIPOALQUILER,
+                    o.USURECOT, o.FECHAREGCOT, o.ESTADOCOT, e.NOMBREESTADOCOT '
+                    . $base . " ORDER BY $orden $direccion, o.IDCOTIZACION DESC";
+        if (!$exportar) {
+            $inicio = max(0, (int)$inicio);
+            $longitud = max(1, min(100, (int)$longitud));
+            $sql .= ' LIMIT ? OFFSET ?';
+            $tipos .= 'ii';
+            $parametros[] = $longitud;
+            $parametros[] = $inicio;
+        }
+        $stmt = $conexion->prepare($sql);
+        if (!$stmt) throw new Exception('No se pudo preparar el listado');
+        if ($tipos !== '') $stmt->bind_param($tipos, ...$parametros);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new Exception('No se pudo consultar el listado');
+        }
+        $resultado = $stmt->get_result();
+        $filas = $resultado->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        
+        return [
+            'total' => $total,
+            'filtrados' => $filtrados,
+            'filas' => $filas,
+            'contadores' => $contadores
+        ];
 
     }
 
 
+    /**
+     * Conteo de cotizaciones disponibles por estado.
+     *
+     * Recibe la misma consulta base del listado, incluyendo
+     * permisos, area responsable y eliminacion logica.
+     */
+    private function contarPorEstadoListado(
+        $base,
+        $tipos,
+        $parametros
+    ) {
 
+        global $conexion;
 
+        $sql = 'SELECT
+                    o.ESTADOCOT AS id,
+                    COUNT(*) AS cantidad '
+                    . $base .
+                    ' GROUP BY o.ESTADOCOT';
 
+        $stmt = $conexion->prepare($sql);
+
+        if (!$stmt) {
+
+            throw new Exception(
+                'No se pudo preparar el conteo por estado'
+            );
+        }
+
+        if ($tipos !== '') {
+
+            $stmt->bind_param(
+                $tipos,
+                ...$parametros
+            );
+        }
+
+        if (!$stmt->execute()) {
+
+            $stmt->close();
+
+            throw new Exception(
+                'No se pudo consultar el conteo por estado'
+            );
+        }
+
+        $resultado = $stmt->get_result();
+
+        $cantidades = [];
+
+        while ($fila = $resultado->fetch_assoc()) {
+
+            $cantidades[(string)$fila['id']] =
+                (int)$fila['cantidad'];
+        }
+
+        $stmt->close();
+
+        // Obtener nombres reales del catalogo.
+
+        $catalogo = $this->listarEstados();
+
+        if (!$catalogo) {
+
+            throw new Exception(
+                'No se pudo consultar el catalogo de estados'
+            );
+        }
+
+        $estados = [];
+
+        while ($fila = $catalogo->fetch_assoc()) {
+
+            $id = (string)$fila['IDESTADOCOT'];
+
+            $estados[] = [
+                'id' => $id,
+                'nombre' => $fila['NOMBREESTADOCOT'],
+                'cantidad' => $cantidades[$id] ?? 0
+            ];
+        }
+
+        return $estados;
+    }
+
+    private function contarListado($desdeYWhere, $tipos, $parametros)
+    {
+        global $conexion;
+        $stmt = $conexion->prepare('SELECT COUNT(*) AS total ' . $desdeYWhere);
+        if (!$stmt) throw new Exception('No se pudo preparar el conteo');
+        if ($tipos !== '') $stmt->bind_param($tipos, ...$parametros);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new Exception('No se pudo contar el listado');
+        }
+        $fila = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return (int)$fila['total'];
+    }
+
+    // Compatibilidad con llamadas existentes fuera del endpoint paginado.
+    public function listar()
+    {
+        $resultado = $this->listarPaginado(0, 100, '', 0, 'desc', true);
+        return $resultado['filas'];
+    }
 
 
     // Listar estados disponibles
@@ -1000,7 +874,7 @@ class Cotizacion{
 
                     USUMODCOT = '$usuario'
 
-                WHERE IDCOTIZACION = $idcotizacion";
+                WHERE IDCOTIZACION = $idcotizacion AND deleted_at IS NULL";
 
 
 
@@ -1054,7 +928,7 @@ class Cotizacion{
 
         $idcotizacion = intval($idcotizacion);
 
-        $sql = "SELECT ESTADOCOT FROM cot_cotizaciones WHERE IDCOTIZACION = $idcotizacion LIMIT 1";
+        $sql = "SELECT ESTADOCOT FROM cot_cotizaciones WHERE IDCOTIZACION = $idcotizacion AND deleted_at IS NULL LIMIT 1";
 
         return ejecutarConsultaSimpleFila($sql);
 
@@ -1158,7 +1032,7 @@ class Cotizacion{
 
                 FROM cot_cotizaciones 
 
-                WHERE IDCOTIZACION = '$idcotizacion'";
+                WHERE IDCOTIZACION = '$idcotizacion' AND deleted_at IS NULL";
 
         return ejecutarConsultaSimpleFila($sql);
 
@@ -1190,7 +1064,7 @@ class Cotizacion{
 
                 INNER JOIN cot_cotizaciones c ON c.IDCOTIZACION = h.IDCOTIZACION
 
-                WHERE h.IDCOTIZACION = $idcotizacion
+                WHERE h.IDCOTIZACION = $idcotizacion AND c.deleted_at IS NULL
 
                 ORDER BY h.FECHAEVENTO ASC, h.IDHIST ASC";
 
@@ -1262,7 +1136,7 @@ class Cotizacion{
 
 
 
-        $sql = "SELECT IDTIPOALQUILER FROM cot_cotizaciones WHERE IDCOTIZACION = '$idcotizacion' LIMIT 1";
+        $sql = "SELECT IDTIPOALQUILER FROM cot_cotizaciones WHERE IDCOTIZACION = '$idcotizacion' AND deleted_at IS NULL LIMIT 1";
 
 
 
@@ -1281,12 +1155,313 @@ class Cotizacion{
                 FROM cot_cotizaciones c
                 INNER JOIN usuarios u
                     ON u.USERUSU = c.USURECOT
-                WHERE c.IDCOTIZACION ='$idcotizacion'
+                WHERE c.IDCOTIZACION ='$idcotizacion' AND c.deleted_at IS NULL
                 LIMIT 1";
 
         return ejecutarConsultaSimpleFila($sql);
     }
 
 
+
+
+    public function cotizacionActiva($idcotizacion)
+    {
+        global $conexion;
+        $idcotizacion = (int)$idcotizacion;
+        if ($idcotizacion <= 0) return false;
+        $stmt = $conexion->prepare("SELECT IDCOTIZACION FROM cot_cotizaciones WHERE IDCOTIZACION = ? AND deleted_at IS NULL LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param('i', $idcotizacion);
+        $stmt->execute();
+        $existe = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $existe;
+    }
+
+    // =========================================================
+    // MODULO DE ELIMINACION LOGICA DE COTIZACIONES
+    // =========================================================
+
+    public function solicitarEliminacion($idcotizacion, $motivo, $usuario)
+    {
+        global $conexion;
+
+        $idcotizacion = (int) $idcotizacion;
+        $motivo = trim($motivo);
+        $usuario = trim($usuario);
+
+        if ($idcotizacion <= 0 || $usuario === '') {
+            throw new Exception('Datos inválidos');
+        }
+
+        if (mb_strlen($motivo, 'UTF-8') < 10) {
+            throw new Exception('El motivo debe contener al menos 10 caracteres');
+        }
+
+        $conexion->begin_transaction();
+
+        try {
+            $stmt = $conexion->prepare(
+                "SELECT IDCOTIZACION, deleted_at
+                 FROM cot_cotizaciones
+                 WHERE IDCOTIZACION = ?
+                 FOR UPDATE"
+            );
+
+            $stmt->bind_param('i', $idcotizacion);
+            $stmt->execute();
+
+            $cotizacion = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$cotizacion) {
+                throw new Exception('Cotización no encontrada');
+            }
+
+            if ($cotizacion['deleted_at'] !== null) {
+                throw new Exception('La cotización ya fue eliminada');
+            }
+
+            $stmt = $conexion->prepare(
+                "SELECT id
+                 FROM cot_solicitudes_eliminacion
+                 WHERE idcotizacion = ?
+                   AND estado = 'PENDIENTE'
+                 LIMIT 1"
+            );
+
+            $stmt->bind_param('i', $idcotizacion);
+            $stmt->execute();
+
+            $pendiente = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if ($pendiente) {
+                throw new Exception('Ya existe una solicitud pendiente');
+            }
+
+            $stmt = $conexion->prepare(
+                "INSERT INTO cot_solicitudes_eliminacion
+                    (idcotizacion, motivo, solicitado_por)
+                 VALUES (?, ?, ?)"
+            );
+
+            $stmt->bind_param('iss', $idcotizacion, $motivo, $usuario);
+            $stmt->execute();
+
+            $idSolicitud = $conexion->insert_id;
+            $stmt->close();
+
+            $conexion->commit();
+
+            return $idSolicitud;
+
+        } catch (Throwable $e) {
+            $conexion->rollback();
+            throw $e;
+        }
+    }
+
+    public function listarSolicitudesEliminacion()
+    {
+        global $conexion;
+
+        $sql = "SELECT
+                    s.id,
+                    s.idcotizacion,
+                    c.CODREFERENCIA,
+                    c.EMPRESA,
+                    s.motivo,
+                    s.solicitado_por,
+                    s.solicitado_at,
+                    s.estado
+                FROM cot_solicitudes_eliminacion s
+                INNER JOIN cot_cotizaciones c
+                    ON c.IDCOTIZACION = s.idcotizacion
+                WHERE s.estado = 'PENDIENTE'
+                  AND c.deleted_at IS NULL
+                ORDER BY s.solicitado_at ASC, s.id ASC";
+
+        return $conexion->query($sql);
+    }
+
+    public function revisarSolicitudEliminacion(
+        $idSolicitud,
+        $decision,
+        $usuario,
+        $observacion = ''
+    ) {
+        global $conexion;
+
+        $idSolicitud = (int) $idSolicitud;
+        $decision = strtoupper(trim($decision));
+        $usuario = trim($usuario);
+        $observacion = trim($observacion);
+
+        if ($idSolicitud <= 0 || $usuario === '') {
+            throw new Exception('Datos inválidos');
+        }
+
+        if ($decision === 'RECHAZADA' && $observacion === '') {
+            throw new Exception('Debe indicar el motivo del rechazo');
+        }
+
+        if (!in_array($decision, ['APROBADA', 'RECHAZADA'], true)) {
+            throw new Exception('Decisión inválida');
+        }
+
+        $conexion->begin_transaction();
+
+        try {
+            $stmt = $conexion->prepare(
+                "SELECT idcotizacion
+                 FROM cot_solicitudes_eliminacion
+                 WHERE id = ?"
+            );
+
+            $stmt->bind_param('i', $idSolicitud);
+            $stmt->execute();
+
+            $referencia = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$referencia) {
+                throw new Exception('Solicitud no encontrada');
+            }
+
+            $idcotizacion = (int) $referencia['idcotizacion'];
+
+            $stmt = $conexion->prepare(
+                "SELECT deleted_at
+                 FROM cot_cotizaciones
+                 WHERE IDCOTIZACION = ?
+                 FOR UPDATE"
+            );
+
+            $stmt->bind_param('i', $idcotizacion);
+            $stmt->execute();
+
+            $cotizacion = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$cotizacion || $cotizacion['deleted_at'] !== null) {
+                throw new Exception('Cotización no disponible');
+            }
+
+            $stmt = $conexion->prepare(
+                "SELECT estado, solicitado_por
+                 FROM cot_solicitudes_eliminacion
+                 WHERE id = ?
+                 FOR UPDATE"
+            );
+
+            $stmt->bind_param('i', $idSolicitud);
+            $stmt->execute();
+
+            $solicitud = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$solicitud || $solicitud['estado'] !== 'PENDIENTE') {
+                throw new Exception('La solicitud ya fue revisada');
+            }
+
+            if ($solicitud['solicitado_por'] === $usuario) {
+                throw new Exception(
+                    'No puede revisar su propia solicitud'
+                );
+            }
+
+            if ($decision === 'APROBADA') {
+                $stmt = $conexion->prepare(
+                    "UPDATE cot_cotizaciones
+                     SET deleted_at = NOW(),
+                         deleted_by = ?
+                     WHERE IDCOTIZACION = ?
+                       AND deleted_at IS NULL"
+                );
+
+                $stmt->bind_param('si', $usuario, $idcotizacion);
+                $stmt->execute();
+
+                if ($stmt->affected_rows !== 1) {
+                    throw new Exception('No se pudo eliminar la cotización');
+                }
+
+                $stmt->close();
+            }
+
+            $stmt = $conexion->prepare(
+                "UPDATE cot_solicitudes_eliminacion
+                 SET estado = ?,
+                     revisado_por = ?,
+                     revisado_at = NOW(),
+                     observacion_revision = ?
+                 WHERE id = ?
+                   AND estado = 'PENDIENTE'"
+            );
+
+            $stmt->bind_param(
+                'sssi',
+                $decision,
+                $usuario,
+                $observacion,
+                $idSolicitud
+            );
+
+            $stmt->execute();
+
+            if ($stmt->affected_rows !== 1) {
+                throw new Exception('No se pudo actualizar la solicitud');
+            }
+
+            $stmt->close();
+
+            $conexion->commit();
+
+            return true;
+
+        } catch (Throwable $e) {
+            $conexion->rollback();
+            throw $e;
+        }
+    }
+
+
+    // Consultas de notificación posteriores al commit; incluyen cotizaciones ya eliminadas.
+    public function datosNotificacionEliminacion($idSolicitud)
+    {
+        global $conexion;
+        $stmt = $conexion->prepare("SELECT s.id, s.idcotizacion, s.motivo, s.solicitado_por,
+                   s.estado, s.revisado_por, s.observacion_revision,
+                   c.CODREFERENCIA, c.EMPRESA, u.EMAIL AS email_solicitante
+            FROM cot_solicitudes_eliminacion s
+            JOIN cot_cotizaciones c ON c.IDCOTIZACION = s.idcotizacion
+            LEFT JOIN usuarios u ON u.USERUSU = s.solicitado_por
+            WHERE s.id = ? LIMIT 1");
+        if (!$stmt) throw new \RuntimeException('No se pudo preparar consulta de notificación');
+        $idSolicitud = (int)$idSolicitud;
+        $stmt->bind_param('i', $idSolicitud);
+        $stmt->execute();
+        $fila = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $fila ?: null;
+    }
+
+    // Roles con permiso explícito de revisión 142VER44.
+    public function correosRevisoresEliminacion()
+    {
+        global $conexion;
+        $sql = "SELECT DISTINCT u.EMAIL FROM usuarios u
+            JOIN accesoacciones aa ON aa.IDROL = u.IDROL
+            JOIN acceso ac ON ac.IDROL = u.IDROL AND ac.IDMODULO = 44
+            WHERE aa.IDACCION = 142 AND u.EMAIL IS NOT NULL AND u.EMAIL <> ''";
+        $rs = $conexion->query($sql);
+        if (!$rs) throw new \RuntimeException('No se pudieron consultar revisores');
+        $emails = [];
+        while ($r = $rs->fetch_assoc()) {
+            if (filter_var($r['EMAIL'], FILTER_VALIDATE_EMAIL)) $emails[] = $r['EMAIL'];
+        }
+        return array_values(array_unique($emails));
+    }
 
 }

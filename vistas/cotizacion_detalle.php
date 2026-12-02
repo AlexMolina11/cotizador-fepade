@@ -110,7 +110,7 @@ if(isset($_SESSION['045DET']) && $_SESSION['045DET']==1){
 
 									<button class="btn btn-primary" onclick="listar()"><i class="fa fa-search"></i> Buscar</button>
 
-									<button class="btn btn-danger" type="button" onclick="limpiar()" id="btnCancelar" name="btnCancelar"><i class="fa fa-arrow-circle-left"></i> Limpiar</button>
+									<button class="btn btn-danger" type="button" onclick="limpiarFiltrosDetalle()" id="btnLimpiarFiltros" name="btnLimpiarFiltros"><i class="fa fa-arrow-circle-left"></i> Limpiar</button>
 
 								</div>
 
@@ -118,7 +118,38 @@ if(isset($_SESSION['045DET']) && $_SESSION['045DET']==1){
 
 						</div>
 
-						<table id="tbllistado" class="table table-striped table-bordered table-condensed table-hover">
+						
+                        <!-- Resumen de detalles disponibles -->
+
+                        <div id="cot-detalle-resumen"
+                             class="cot-detalle-resumen">
+
+                            <div class="cot-detalle-indicador">
+
+                                <span>Detalles disponibles</span>
+
+                                <strong id="cot-detalle-total">
+                                    ...
+                                </strong>
+
+                            </div>
+
+                            <div id="cot-detalle-filtrados"
+                                 class="cot-detalle-filtrados"
+                                 style="display:none">
+
+                                <span>Resultados de la búsqueda:</span>
+
+                                <strong id="cot-detalle-total-filtrado">
+                                    0
+                                </strong>
+
+                            </div>
+
+                        </div>
+
+
+                        <table id="tbllistado" class="table table-striped table-bordered table-condensed table-hover">
 
 						<thead>
 
@@ -236,57 +267,169 @@ if(isset($_SESSION['045DET']) && $_SESSION['045DET']==1){
 
 						    </div>
 
+							<!-- Insumos del evento -->
+
+                            <div id="seccion_insumos" style="display:none;">
                             
-
-                            <!-- Insumos del evento -->
-
-							 <div id="seccion_insumos" style="display:none;">
-
-								<div class="form-group col-lg-12 col-md-12 col-sm-12 col-xs-12">
-
-									<h2>Insumos del evento</h2>                             
-
-								</div>
-
-
-
-								<div class="form-group col-lg-12 col-md-12 col-sm-12 col-xs-12">
-
-									<div class="row">
-
-										<div class="col-md-2">
-
-											<h4>Tipos de Insumo</h4>
-
-											<table id="tablaTiposInsumos" class="table table-striped table-bordered table-condensed table-hover">
-
-											<thead><tr><th>Nombre Tipo</th></tr></thead>
-
-											<tbody></tbody>
-
-											</table>
-
-										</div>
-
-										<div class="col-md-10">
-
-											<h4>Insumos</h4>
-
-											<table id="tablaInsumos" class="table table-striped table-bordered table-condensed table-hover">
-
-											<thead></thead>
-
-											<tbody></tbody>
-
-											</table>
-
-										</div>
-
-									</div>                           
-
-								</div>
-
-							</div>
+                                <div class="form-group col-lg-12 col-md-12 col-sm-12 col-xs-12">
+                            
+                                    <div id="catalogo-insumos">
+                            
+                                        <div class="ci-contenedor">
+                            
+                                            <!-- Encabezado -->
+                            
+                                            <div class="ci-encabezado">
+                            
+                                                <h3>
+                                                    <i class="fa fa-list-alt"></i>
+                                                    Insumos del evento
+                                                </h3>
+                            
+                                                <div class="ci-descripcion"
+                                                     id="ci-informacion">
+                            
+                                                    Seleccione los insumos necesarios
+                                                    para el evento.
+                            
+                                                </div>
+                            
+                                            </div>
+                            
+                                            <!-- Buscador y filtros -->
+                            
+                                            <div class="ci-herramientas">
+                            
+                                                <div class="ci-buscador">
+                            
+                                                    <i class="fa fa-search"></i>
+                            
+                                                    <input
+                                                        type="search"
+                                                        id="ci-busqueda"
+                                                        autocomplete="off"
+                                                        placeholder="Buscar insumos por nombre o ID..."
+                                                        aria-label="Buscar insumos"
+                                                    >
+                            
+                                                </div>
+                            
+                                                <label class="ci-filtro">
+                            
+                                                    <input
+                                                        type="checkbox"
+                                                        id="ci-seleccionados"
+                                                    >
+                            
+                                                    Solo seleccionados
+                            
+                                                </label>
+                            
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-default"
+                                                    id="ci-recargar"
+                                                    title="Actualizar catálogo"
+                                                >
+                            
+                                                    <i class="fa fa-refresh"></i>
+                            
+                                                </button>
+                            
+                                            </div>
+                            
+                                            <!-- Categorías e insumos -->
+                            
+                                            <div class="ci-layout">
+                            
+                                                <div
+                                                    class="ci-categorias"
+                                                    id="ci-categorias"
+                                                ></div>
+                            
+                                                <div class="ci-contenido">
+                            
+                                                    <h4
+                                                        class="ci-titulo-resultados"
+                                                        id="ci-titulo-resultados"
+                                                    >
+                            
+                                                        Insumos disponibles
+                            
+                                                    </h4>
+                            
+                                                    <div
+                                                        class="ci-resultados-info"
+                                                        id="ci-resultados-info"
+                                                    ></div>
+                            
+                                                    <div
+                                                        class="ci-listado"
+                                                        id="ci-listado"
+                                                    ></div>
+                            
+                                                </div>
+                            
+                                            </div>
+                            
+                                            <!-- Resumen económico -->
+                            
+                                            <div class="ci-resumen">
+                            
+                                                <h4>
+                            
+                                                    <i class="fa fa-calculator"></i>
+                            
+                                                    Resumen económico
+                            
+                                                </h4>
+                            
+                                                <div id="ci-resumen"></div>
+                            
+                                                <div class="ci-total">
+                            
+                                                    <div>
+                            
+                                                        <strong>Total del detalle</strong>
+                            
+                                                        <div
+                                                            class="ci-descripcion"
+                                                            id="ci-total-seleccionados"
+                                                        >
+                            
+                                                            0 insumos registrados
+                            
+                                                        </div>
+                            
+                                                    </div>
+                            
+                                                    <div
+                                                        class="ci-total-importe"
+                                                        id="ci-total"
+                                                    >
+                            
+                                                        $0.00
+                            
+                                                    </div>
+                            
+                                                </div>
+                            
+                                                <div
+                                                    class="ci-estado"
+                                                    id="ci-estado"
+                                                    role="status"
+                                                    aria-live="polite"
+                                                ></div>
+                            
+                                            </div>
+                            
+                                        </div>
+                            
+                                    </div>
+                            
+                                </div>
+                            
+                            </div>
 
 
 
@@ -362,7 +505,26 @@ require 'footer.php';
 
 <script type="text/javascript" src="../librerias/plugins/jQueryUI/jquery-ui.js"></script>
 
-<script type="text/javascript" src="scripts/cotizacion_detalle.js" ></script>
+<link
+    rel="stylesheet"
+    href="css/catalogo_insumos.css?v=20261201"
+>
+
+<script
+    type="text/javascript"
+    src="scripts/catalogo_insumos.js?v=20261201.2"
+></script>
+
+
+<link rel="stylesheet"
+      href="css/cotizaciones.css?v=20261201.6">
+
+<link rel="stylesheet"
+      href="css/cotizacion_detalle.css?v=20261201.7">
+
+<script type="text/javascript"
+        src="scripts/cotizacion_detalle.js?v=20261201.7"></script>
+
 
 <?php
 

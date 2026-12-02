@@ -1,0 +1,975 @@
+/* =====================================================
+   COTIZADOR FEPADE
+   Catálogo de insumos
+   ===================================================== */
+
+#catalogo-insumos {
+    --ci-verde: #0CE98B;
+    --ci-texto: #263238;
+    --ci-borde: #e1e5e9;
+    --ci-fondo: #f7f8fa;
+
+    margin-top: 20px;
+    color: var(--ci-texto);
+}
+
+#catalogo-insumos * {
+    box-sizing: border-box;
+}
+
+.ci-contenedor {
+    background: #fff;
+    border: 1px solid var(--ci-borde);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.ci-encabezado {
+    padding: 20px;
+    border-bottom: 1px solid var(--ci-borde);
+}
+
+.ci-encabezado h3 {
+    margin: 0 0 6px;
+    font-size: 21px;
+    font-weight: 600;
+}
+
+.ci-descripcion {
+    color: #6b7280;
+    font-size: 13px;
+}
+
+.ci-herramientas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--ci-borde);
+}
+
+.ci-buscador {
+    flex: 1;
+    min-width: 220px;
+    position: relative;
+}
+
+.ci-buscador input {
+    width: 100%;
+    height: 42px;
+    padding: 10px 12px 10px 38px;
+    border: 1px solid #d5dbe1;
+    border-radius: 7px;
+    outline: none;
+}
+
+.ci-buscador input:focus {
+    border-color: #009f60;
+    box-shadow: 0 0 0 3px rgba(12, 233, 139, .12);
+}
+
+.ci-buscador i {
+    position: absolute;
+    left: 13px;
+    top: 14px;
+    color: #78838e;
+}
+
+.ci-filtro {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0;
+    font-weight: normal;
+    cursor: pointer;
+}
+
+.ci-layout {
+    display: grid;
+    grid-template-columns: 255px minmax(0, 1fr);
+    min-height: 480px;
+}
+
+.ci-categorias {
+    padding: 14px;
+    background: var(--ci-fondo);
+    border-right: 1px solid var(--ci-borde);
+}
+
+.ci-categorias-titulo {
+    font-size: 11px;
+    font-weight: 700;
+    color: #78838e;
+    letter-spacing: 1px;
+    margin: 5px 8px 14px;
+}
+
+.ci-categoria {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ci-texto);
+    text-align: left;
+    padding: 13px 10px;
+    margin-bottom: 5px;
+    cursor: pointer;
+    transition: background .15s;
+}
+
+.ci-categoria:hover {
+    background: #e8efec;
+}
+
+.ci-categoria.activa {
+    background: var(--ci-verde);
+    border-color: var(--ci-verde);
+    color: #103b29;
+    font-weight: 600;
+}
+
+.ci-contador {
+    flex-shrink: 0;
+    background: rgba(0, 0, 0, .07);
+    border-radius: 12px;
+    padding: 3px 8px;
+    font-size: 11px;
+}
+
+.ci-contenido {
+    padding: 20px;
+    min-width: 0;
+}
+
+.ci-titulo-resultados {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0 0 5px;
+}
+
+.ci-resultados-info {
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 18px;
+}
+
+.ci-listado {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(260px, 1fr)
+    );
+    gap: 12px;
+    max-height: 620px;
+    overflow-y: auto;
+    padding: 2px 5px 5px 2px;
+}
+
+.ci-insumo {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 15px;
+    border: 1px solid var(--ci-borde);
+    border-radius: 9px;
+    background: #fff;
+}
+
+.ci-insumo.seleccionado {
+    border-color: #00b86c;
+    background: #f5fffa;
+}
+
+.ci-insumo-nombre {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.ci-insumo-id {
+    font-size: 11px;
+    color: #78838e;
+}
+
+.ci-insumo label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #5c6770;
+}
+
+.ci-insumo .form-control {
+    border-radius: 5px;
+    box-shadow: none;
+}
+
+.ci-cantidad {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ci-cantidad input {
+    width: 80px;
+    text-align: center;
+}
+
+.ci-cantidad button {
+    min-width: 32px;
+    height: 34px;
+    border: 1px solid #d5dbe1;
+    background: #fff;
+    border-radius: 5px;
+}
+
+.ci-precio {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.ci-subtotal {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 10px;
+    margin-top: auto;
+    border-top: 1px solid var(--ci-borde);
+}
+
+.ci-subtotal strong {
+    font-size: 16px;
+}
+
+.ci-btn-agregar {
+    background: var(--ci-verde);
+    border: 1px solid var(--ci-verde);
+    color: #103b29;
+    border-radius: 6px;
+    padding: 9px 12px;
+    font-weight: 600;
+}
+
+.ci-btn-agregar:hover {
+    background: #09d37d;
+}
+
+.ci-btn-quitar {
+    background: #fff;
+    border: 1px solid #efcaca;
+    color: #b42318;
+    border-radius: 6px;
+    padding: 8px 12px;
+}
+
+.ci-btn-participantes {
+    border: none;
+    background: transparent;
+    color: #00854d;
+    padding: 5px 0;
+    font-size: 12px;
+    text-align: left;
+}
+
+.ci-resumen {
+    padding: 20px;
+    border-top: 1px solid var(--ci-borde);
+    background: #fafcfb;
+}
+
+.ci-resumen-fila {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 7px 0;
+    font-size: 13px;
+}
+
+.ci-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid var(--ci-borde);
+    margin-top: 12px;
+    padding-top: 16px;
+}
+
+.ci-total-importe {
+    font-size: 27px;
+    font-weight: 700;
+    color: #00854d;
+}
+
+.ci-negativo {
+    color: #b42318 !important;
+}
+
+.ci-vacio {
+    padding: 40px 15px;
+    text-align: center;
+    color: #78838e;
+    grid-column: 1 / -1;
+}
+
+.ci-estado {
+    font-size: 12px;
+    color: #78838e;
+}
+
+.ci-estado.guardado {
+    color: #00854d;
+}
+
+.ci-estado.error {
+    color: #b42318;
+}
+
+@media (max-width: 991px) {
+
+    .ci-layout {
+        grid-template-columns: 205px minmax(0, 1fr);
+    }
+
+    .ci-listado {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 767px) {
+
+    .ci-layout {
+        display: block;
+    }
+
+    .ci-categorias {
+        display: flex;
+        overflow-x: auto;
+        gap: 6px;
+        border-right: 0;
+        border-bottom: 1px solid var(--ci-borde);
+    }
+
+    .ci-categorias-titulo {
+        display: none;
+    }
+
+    .ci-categoria {
+        width: auto;
+        flex-shrink: 0;
+        margin-bottom: 0;
+        white-space: nowrap;
+    }
+
+    .ci-contenido {
+        padding: 12px;
+    }
+
+    .ci-listado {
+        max-height: none;
+    }
+
+    .ci-herramientas {
+        padding: 12px;
+    }
+
+    .ci-buscador {
+        min-width: 100%;
+    }
+}
+
+/* =====================================================
+   Ajuste del listado de detalles de cotizaciones
+   ===================================================== */
+
+#listadoregistros #tbllistado {
+    width: 100% !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+
+#listadoregistros #tbllistado_wrapper {
+    width: 100%;
+}
+
+#listadoregistros #tbllistado thead th,
+#listadoregistros #tbllistado tbody td,
+#listadoregistros #tbllistado tfoot th {
+    vertical-align: middle;
+}
+
+/* Información de precios manuales */
+
+.ci-ayuda-precio {
+    font-size: 11px;
+    line-height: 1.4;
+    color: #78838e;
+    margin-top: -5px;
+}
+
+.ci-insumo .ci-negativo {
+    color: #b42318 !important;
+    font-weight: 600;
+}
+
+/* =====================================================
+   COTIZADOR FEPADE
+   CATALOGO DE INSUMOS - LISTADO TABULAR
+   Version 2026-12-01
+   ===================================================== */
+
+
+/* 1. Contenedor principal */
+
+#catalogo-insumos #ci-listado {
+
+    display: block !important;
+
+    width: 100%;
+
+    max-height: 600px;
+
+    overflow: auto;
+
+    padding: 0;
+
+    border: 1px solid #e1e6e9;
+
+    border-radius: 6px;
+
+    background: #ffffff;
+}
+
+
+/* 2. Estructura del listado */
+
+.ci-lista-tabular {
+
+    width: 100%;
+
+    min-width: 850px;
+
+    font-size: 12px;
+}
+
+
+/* 3. Distribucion de columnas */
+
+.ci-lista-encabezado,
+.ci-fila-insumo {
+
+    display: grid;
+
+    grid-template-columns:
+        minmax(210px, 2.4fr)
+        minmax(190px, 1.8fr)
+        140px
+        105px
+        180px;
+
+    column-gap: 14px;
+
+    align-items: center;
+
+    padding: 12px 16px;
+}
+
+
+/* 4. Encabezado fijo */
+
+.ci-lista-encabezado {
+
+    position: sticky;
+
+    top: 0;
+
+    z-index: 5;
+
+    background: #f3f5f6;
+
+    border-bottom: 1px solid #dce2e6;
+
+    color: #46535e;
+
+    font-size: 11px;
+
+    font-weight: 700;
+
+    text-transform: uppercase;
+
+    letter-spacing: 0.3px;
+}
+
+.ci-lista-encabezado > div:nth-child(3),
+.ci-lista-encabezado > div:nth-child(5) {
+
+    text-align: center;
+}
+
+.ci-lista-encabezado > div:nth-child(4) {
+
+    text-align: right;
+}
+
+
+/* 5. Filas de insumos */
+
+.ci-fila-insumo {
+
+    min-height: 74px;
+
+    border-bottom: 1px solid #e9edef;
+
+    background: #ffffff;
+
+    transition: background-color 0.15s ease;
+}
+
+.ci-fila-insumo:last-child {
+
+    border-bottom: none;
+}
+
+.ci-fila-insumo:nth-child(odd) {
+
+    background: #fafbfc;
+}
+
+.ci-fila-insumo:hover {
+
+    background: #f0f5f4;
+}
+
+
+/* 6. Insumos registrados */
+
+.ci-fila-insumo.seleccionado {
+
+    background: #effaf4;
+
+    box-shadow: inset 3px 0 0 #00a65a;
+}
+
+.ci-fila-insumo.seleccionado:hover {
+
+    background: #e6f7ed;
+}
+
+
+/* 7. Nombre y referencia */
+
+.ci-col-nombre {
+
+    min-width: 0;
+}
+
+.ci-fila-nombre {
+
+    font-size: 12px;
+
+    font-weight: 600;
+
+    line-height: 1.5;
+
+    color: #26343c;
+
+    white-space: normal;
+
+    overflow-wrap: anywhere;
+}
+
+.ci-fila-referencia {
+
+    font-size: 10px;
+
+    color: #84919b;
+
+    margin-top: 3px;
+
+    line-height: 1.4;
+}
+
+.ci-fila-registrado {
+
+    color: #008c4c;
+
+    font-size: 10px;
+
+    font-weight: 600;
+
+    margin-top: 4px;
+}
+
+.ci-fila-inactivo {
+
+    color: #b42318;
+
+    font-size: 10px;
+
+    margin-top: 4px;
+}
+
+
+/* 8. Tarifas y precios */
+
+.ci-col-precio {
+
+    min-width: 0;
+}
+
+#catalogo-insumos .ci-control-precio {
+
+    width: 100%;
+
+    height: 34px;
+
+    padding: 5px 9px;
+
+    font-size: 12px;
+
+    border: 1px solid #d5dde2;
+
+    border-radius: 4px;
+
+    background-color: #ffffff;
+
+    box-shadow: none;
+}
+
+#catalogo-insumos .ci-control-precio:focus {
+
+    border-color: #00a65a;
+
+    outline: none;
+
+    box-shadow: 0 0 0 2px rgba(0,166,90,0.10);
+}
+
+.ci-fila-ayuda {
+
+    font-size: 10px;
+
+    color: #84919b;
+
+    margin-top: 4px;
+}
+
+
+/* 9. Cantidad */
+
+.ci-col-cantidad {
+
+    text-align: center;
+}
+
+.ci-fila-cantidad {
+
+    display: flex;
+
+    align-items: center;
+
+    justify-content: center;
+
+    gap: 4px;
+}
+
+#catalogo-insumos .ci-control-cantidad {
+
+    width: 65px;
+
+    height: 32px;
+
+    padding: 4px;
+
+    text-align: center;
+
+    font-size: 12px;
+
+    border: 1px solid #d5dde2;
+
+    border-radius: 4px;
+
+    box-shadow: none;
+
+    appearance: textfield;
+
+    -moz-appearance: textfield;
+}
+
+.ci-control-cantidad::-webkit-inner-spin-button,
+.ci-control-cantidad::-webkit-outer-spin-button {
+
+    -webkit-appearance: none;
+
+    margin: 0;
+}
+
+.ci-cantidad-btn {
+
+    width: 27px;
+
+    height: 32px;
+
+    padding: 0;
+
+    border: 1px solid #d5dde2;
+
+    border-radius: 4px;
+
+    background: #ffffff;
+
+    color: #46535e;
+
+    font-size: 15px;
+
+    cursor: pointer;
+}
+
+.ci-cantidad-btn:hover {
+
+    background: #e8f8ef;
+
+    border-color: #00a65a;
+
+    color: #008c4c;
+}
+
+
+/* 10. Participantes sugeridos */
+
+.ci-fila-participantes {
+
+    border: none;
+
+    background: transparent;
+
+    color: #008c4c;
+
+    font-size: 10px;
+
+    padding: 4px 0 0;
+
+    cursor: pointer;
+
+    text-align: center;
+}
+
+.ci-fila-participantes:hover {
+
+    text-decoration: underline;
+}
+
+
+/* 11. Subtotal */
+
+.ci-col-subtotal {
+
+    text-align: right;
+}
+
+.ci-fila-importe {
+
+    font-size: 13px;
+
+    font-weight: 700;
+
+    color: #26343c;
+
+    font-variant-numeric: tabular-nums;
+
+    overflow-wrap: anywhere;
+}
+
+.ci-fila-importe.ci-negativo {
+
+    color: #b42318 !important;
+}
+
+
+/* 12. Acciones */
+
+.ci-col-acciones {
+
+    display: flex;
+
+    justify-content: center;
+
+    align-items: center;
+
+    gap: 5px;
+}
+
+.ci-fila-btn {
+
+    display: inline-flex;
+
+    justify-content: center;
+
+    align-items: center;
+
+    gap: 4px;
+
+    min-height: 32px;
+
+    padding: 6px 9px;
+
+    border: 1px solid transparent;
+
+    border-radius: 4px;
+
+    font-size: 11px;
+
+    font-weight: 600;
+
+    white-space: nowrap;
+
+    cursor: pointer;
+
+    transition: background-color 0.15s ease;
+}
+
+
+/* Agregar */
+
+.ci-fila-btn-agregar {
+
+    background: #0CE98B;
+
+    color: #064e30;
+
+    min-width: 100px;
+}
+
+.ci-fila-btn-agregar:hover {
+
+    background: #08d67e;
+}
+
+
+/* Actualizar */
+
+.ci-fila-btn-actualizar {
+
+    background: #ffffff;
+
+    border-color: #00a65a;
+
+    color: #008c4c;
+}
+
+.ci-fila-btn-actualizar:hover {
+
+    background: #e1f6e9;
+}
+
+
+/* Quitar */
+
+.ci-fila-btn-quitar {
+
+    background: #ffffff;
+
+    border-color: #efd0d0;
+
+    color: #b42318;
+}
+
+.ci-fila-btn-quitar:hover {
+
+    background: #fce8e8;
+
+    border-color: #dc7777;
+}
+
+
+/* 13. Controles deshabilitados */
+
+.ci-fila-insumo button:disabled,
+.ci-fila-insumo input:disabled,
+.ci-fila-insumo select:disabled {
+
+    opacity: 0.55;
+
+    cursor: not-allowed;
+}
+
+
+/* 14. Estado vacio */
+
+#catalogo-insumos #ci-listado .ci-vacio {
+
+    width: 100%;
+
+    padding: 40px 20px;
+
+    text-align: center;
+}
+
+
+/* 15. Barra de desplazamiento */
+
+#catalogo-insumos #ci-listado::-webkit-scrollbar {
+
+    width: 7px;
+
+    height: 7px;
+}
+
+#catalogo-insumos #ci-listado::-webkit-scrollbar-thumb {
+
+    background: #c8d0d5;
+
+    border-radius: 10px;
+}
+
+#catalogo-insumos #ci-listado::-webkit-scrollbar-track {
+
+    background: #f4f6f7;
+}
+
+
+/* 16. Adaptacion a pantallas pequenas */
+
+#catalogo-insumos .ci-contenido {
+
+    min-width: 0;
+}
+
+@media (max-width: 1200px) {
+
+    .ci-lista-encabezado,
+    .ci-fila-insumo {
+
+        grid-template-columns:
+            minmax(180px, 2fr)
+            minmax(175px, 1.6fr)
+            125px
+            95px
+            170px;
+
+        column-gap: 10px;
+
+        padding: 10px 12px;
+    }
+
+    #catalogo-insumos #ci-listado {
+
+        max-height: 520px;
+    }
+}
+
+@media (max-width: 768px) {
+
+    #catalogo-insumos #ci-listado {
+
+        max-height: 480px;
+    }
+
+    .ci-lista-tabular {
+
+        min-width: 850px;
+    }
+}

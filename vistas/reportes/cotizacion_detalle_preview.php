@@ -13,6 +13,14 @@ require '../../config/Conexion.php'; // tu conexión a BD
 
 $iddetallecot = $_GET['iddetallecot'] ?? '';
 
+require_once __DIR__ .
+    '/../../config/ProteccionCotizacion.php';
+
+$iddetallecot = protegerDocumentoDetalleCotizacion(
+    $conexion,
+    $iddetallecot
+);
+
 if ($iddetallecot != '') {
     // Consulta principal usando la vista
     $stmt = $conexion->prepare("SELECT * FROM vw_cotizacion_detalle WHERE IDDETALLECOT = ?");

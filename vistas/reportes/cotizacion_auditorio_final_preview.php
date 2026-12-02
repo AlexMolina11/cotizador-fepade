@@ -15,6 +15,10 @@ require '../../config/Conexion.php';
 
 $idcotizacion = $_GET['idcotizacion'] ?? '';
 
+require_once '../../config/ProteccionCotizacion.php';
+$idcotizacion = protegerDocumentoCotizacion($conexion, $idcotizacion);
+
+
 
 
 /* ======================
