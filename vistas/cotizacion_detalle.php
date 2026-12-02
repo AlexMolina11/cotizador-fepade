@@ -503,7 +503,7 @@ require 'footer.php';
 
 <script type="text/javascript" src="../librerias/bootstrap-select/js/bootstrap-select.js"></script>
 
-<script type="text/javascript" src="../librerias/plugins/jQueryUI/jquery-ui.js"></script>
+<script type="text/javascript" src="../librerias/jQueryUI/jquery-ui.js"></script>
 
 <link
     rel="stylesheet"
