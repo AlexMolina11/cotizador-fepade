@@ -1454,7 +1454,7 @@ class Cotizacion{
         $sql = "SELECT DISTINCT u.EMAIL FROM usuarios u
             JOIN accesoacciones aa ON aa.IDROL = u.IDROL
             JOIN acceso ac ON ac.IDROL = u.IDROL AND ac.IDMODULO = 44
-            WHERE aa.IDACCION = 142 AND u.EMAIL IS NOT NULL AND u.EMAIL <> ''";
+            WHERE aa.IDACCION = 142 AND u.ESTADOUSU = 1 AND u.EMAIL IS NOT NULL AND u.EMAIL <> ''";
         $rs = $conexion->query($sql);
         if (!$rs) throw new \RuntimeException('No se pudieron consultar revisores');
         $emails = [];

@@ -401,7 +401,7 @@ if(isset($_SESSION["137VER44"]) && $_SESSION["137VER44"]==1){
 
 
 
-function notificarEliminacionStaging($evento, $idSolicitud)
+function notificarEliminacionCotizacion($evento, $idSolicitud)
 {
     global $cotizacion;
     try {
@@ -703,7 +703,7 @@ switch ($_GET["op"]) {
                 $usuarioSolicitud
             );
 
-            notificarEliminacionStaging('SOLICITADA', $idSolicitud);
+            notificarEliminacionCotizacion('SOLICITADA', $idSolicitud);
 
             echo json_encode([
                 'ok' => true,
@@ -826,7 +826,7 @@ switch ($_GET["op"]) {
             );
 
             $decisionCorreo = strtoupper(trim((string)($_POST['decision'] ?? '')));
-            notificarEliminacionStaging($decisionCorreo, (int)($_POST['id_solicitud'] ?? 0));
+            notificarEliminacionCotizacion($decisionCorreo, (int)($_POST['id_solicitud'] ?? 0));
 
             echo json_encode([
                 'ok' => true,
